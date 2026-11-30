@@ -20,6 +20,38 @@ def test_dlt_exact():
     assert np.allclose(H / H[2, 2], H_TRUE, atol=1e-6)
 
 
+def test_dlt_minimal_4_points():
+    # 4 nokta = minimal örnek (RANSAC'ın her hipotezi böyle üretilir)
+    rng = np.random.default_rng(2)
+    src = rng.uniform(0, 800, (4, 2))
+    H = dlt_homography(src, apply_homography(H_TRUE, src))
+    assert np.allclose(H, H_TRUE, atol=1e-6)
+
+
+def test_dlt_batch_matches_single():
+    # Toplu (K,4,2) DLT, tek tek çağırmakla aynı sonucu vermeli
+    rng = np.random.default_rng(3)
+    src = rng.uniform(0, 800, (5, 4, 2))
+    dst = apply_homography(H_TRUE, src.reshape(-1, 2)).reshape(5, 4, 2)
+    Hb = dlt_homography(src, dst)
+    for k in range(5):
+        assert np.allclose(Hb[k], dlt_homography(src[k], dst[k]), atol=1e-8)
+
+
+def test_lo_ransac_high_outliers():
+    # %80 outlier: LO-RANSAC yine de doğru H'yi bulmalı
+    rng = np.random.default_rng(4)
+    src = rng.uniform(0, 800, (300, 2))
+    dst = apply_homography(H_TRUE, src) + rng.normal(0, 1.0, (300, 2))
+    out = rng.choice(300, 240, replace=False)
+    dst[out] = rng.uniform(0, 800, (240, 2))
+    H, mask, info = ransac_homography(src, dst, seed=0, local_opt=True)
+    corners = np.array([[0, 0], [800, 0], [800, 600], [0, 600]], float)
+    err = np.linalg.norm(apply_homography(H, corners) - apply_homography(H_TRUE, corners), axis=1)
+    assert err.mean() < 3.0, err
+    assert info["lo_runs"] >= 1
+
+
 def test_ransac_with_outliers():
     rng = np.random.default_rng(1)
     src = rng.uniform(0, 800, (300, 2))
@@ -37,5 +69,8 @@ def test_ransac_with_outliers():
 
 if __name__ == "__main__":
     test_dlt_exact()
+    test_dlt_minimal_4_points()
+    test_dlt_batch_matches_single()
     test_ransac_with_outliers()
+    test_lo_ransac_high_outliers()
     print("Tüm testler geçti")

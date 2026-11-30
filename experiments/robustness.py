@@ -4,15 +4,17 @@ Bilinen (ground-truth) bir homografi ile görüntüyü bükeriz, gerçek SIFT
 eşleşmelerinden temiz bir küme çıkarırız, sonra kontrollü olarak
   (a) yanlış eşleşme (outlier) oranını,
   (b) piksel gürültüsünü
-artırıp üç yöntemi karşılaştırırız: bizim RANSAC, OpenCV RANSAC, MAGSAC.
+artırıp dört yöntemi karşılaştırırız: bizim RANSAC, bizim LO-RANSAC,
+OpenCV RANSAC, MAGSAC.
 
 Metrik: köşe hatası (HPatches standardı) — görüntünün 4 köşesinin tahmin
 edilen ve gerçek H ile taşındığı konumlar arasındaki ortalama piksel uzaklığı.
 Başarı: köşe hatası < 5 px.
 
 Kullanım:
-    python experiments/robustness.py --image data/set1/01.jpg
+    python experiments/robustness.py --image data/set1/01.jpg --out results/set1
     python experiments/robustness.py            # sentetik görüntüyle
+Çıktılar: outlier_sweep.png, noise_sweep.png ve rapor için tablolar.md
 """
 import argparse
 import os
@@ -27,9 +29,16 @@ import matplotlib.pyplot as plt
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from features import detect_and_describe, match_features, matched_points  # noqa: E402
-from homography import find_homography, apply_homography  # noqa: E402
+from homography import find_homography, ransac_homography, apply_homography  # noqa: E402
 
-BACKENDS = {"Bizim RANSAC": "ours", "OpenCV RANSAC": "cv2_ransac", "MAGSAC": "magsac"}
+# Her yöntem: (src, dst, seed) -> H
+BACKENDS = {
+    "Bizim RANSAC": lambda s, d, seed: find_homography(s, d, "ours", 4.0, seed)[0],
+    "Bizim LO-RANSAC": lambda s, d, seed: ransac_homography(
+        s, d, thresh=4.0, seed=seed, local_opt=True)[0],
+    "OpenCV RANSAC": lambda s, d, seed: find_homography(s, d, "cv2_ransac", 4.0)[0],
+    "MAGSAC": lambda s, d, seed: find_homography(s, d, "magsac", 4.0)[0],
+}
 
 
 def synthetic_image(h=600, w=800, seed=0):
@@ -102,9 +111,10 @@ def run_sweep(img, values, kind, trials, seed):
         acc = {name: ([], [], []) for name in BACKENDS}
         for H_gt, src, dst in scenes:
             s, d = contaminate(src, dst, ratio, sigma, w, h, rng)
-            for name, backend in BACKENDS.items():
+            seed = int(rng.integers(1 << 31))   # bizim RANSAC'lar için tekrarlanabilirlik
+            for name, estimate in BACKENDS.items():
                 t0 = time.perf_counter()
-                H, _ = find_homography(s, d, backend, thresh=4.0)
+                H = estimate(s, d, seed)
                 dt = (time.perf_counter() - t0) * 1000
                 e = corner_error(H, H_gt, w, h)
                 acc[name][0].append(e)
@@ -119,15 +129,31 @@ def run_sweep(img, values, kind, trials, seed):
         line = "  ".join(f"{n}: {res[n]['succ'][-1]:5.1f}% / {res[n]['err'][-1]:6.2f}px"
                          for n in BACKENDS)
         print(f"  {kind}={v:<5} {line}")
+    res["n_scenes"] = len(scenes)
     return res
+
+
+def markdown_tables(values, res, xlabel):
+    """Rapor için üç markdown tablosu: başarı, medyan hata, süre."""
+    names = list(BACKENDS)
+    head = f"| {xlabel} | " + " | ".join(names) + " |\n|---|" + "---|" * len(names) + "\n"
+    parts = []
+    for key, title, fmt in [("succ", "Başarı oranı (%) [köşe hatası < 5 px]", "{:.1f}"),
+                            ("err", "Medyan köşe hatası (px)", "{:.2f}"),
+                            ("time", "Ortalama süre (ms)", "{:.1f}")]:
+        rows = "".join(f"| {v:g} | " + " | ".join(fmt.format(res[n][key][i]) for n in names)
+                       + " |\n" for i, v in enumerate(values))
+        parts.append(f"**{title}**\n\n{head}{rows}")
+    return "\n".join(parts)
 
 
 def plot(values, res, xlabel, fname, out_dir):
     fig, axes = plt.subplots(1, 3, figsize=(15, 4))
     for name in BACKENDS:
-        axes[0].plot(values, res[name]["succ"], "o-", label=name)
-        axes[1].plot(values, res[name]["err"], "o-", label=name)
-        axes[2].plot(values, res[name]["time"], "o-", label=name)
+        style = "s--" if "LO" in name else "o-"
+        axes[0].plot(values, res[name]["succ"], style, label=name)
+        axes[1].plot(values, res[name]["err"], style, label=name)
+        axes[2].plot(values, res[name]["time"], style, label=name)
     axes[0].set_ylabel("Başarı oranı (%) [köşe hatası < 5 px]")
     axes[1].set_ylabel("Medyan köşe hatası (px)")
     axes[1].set_yscale("log")
@@ -162,15 +188,27 @@ def main():
     else:
         img = synthetic_image()
 
+    source = args.image or "sentetik görüntü"
     outlier_vals = [0.1, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9]
-    res = run_sweep(img, outlier_vals, "outlier", args.trials, args.seed)
-    plot([v * 100 for v in outlier_vals], res, "Outlier oranı (%)",
+    res_o = run_sweep(img, outlier_vals, "outlier", args.trials, args.seed)
+    plot([v * 100 for v in outlier_vals], res_o, "Outlier oranı (%)",
          "outlier_sweep.png", args.out)
 
     noise_vals = [0, 0.5, 1, 2, 3, 5]
-    res = run_sweep(img, noise_vals, "noise", args.trials, args.seed)
-    plot(noise_vals, res, "Gürültü σ (px)  [outlier oranı %30]",
+    res_n = run_sweep(img, noise_vals, "noise", args.trials, args.seed)
+    plot(noise_vals, res_n, "Gürültü σ (px)  [outlier oranı %30]",
          "noise_sweep.png", args.out)
+
+    path = os.path.join(args.out, "tablolar.md")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"# Dayanıklılık deneyi — {source}\n\n"
+                f"Sahne sayısı: {res_o['n_scenes']} (outlier), {res_n['n_scenes']} (gürültü); "
+                f"her sahnede 300 eşleşme, eşik 4 px, seed {args.seed}.\n\n"
+                f"## Outlier oranı (gürültü σ = 1 px)\n\n"
+                + markdown_tables([v * 100 for v in outlier_vals], res_o, "Outlier (%)")
+                + "\n## Gürültü (outlier oranı %30)\n\n"
+                + markdown_tables(noise_vals, res_n, "σ (px)"))
+    print("Kaydedildi:", path)
 
 
 if __name__ == "__main__":
