@@ -245,9 +245,13 @@ def ransac_homography(src, dst, thresh=4.0, confidence=0.995,
 
 # -------------------------------------------- tek giriş noktası (ekip arayüzü)
 def find_homography(src, dst, backend="ours", thresh=4.0, seed=None):
-    """Nokta eşleşmelerinden H. backend: "ours" | "cv2_ransac" | "magsac"."""
-    if backend == "ours":
-        H, mask, _ = ransac_homography(src, dst, thresh=thresh, seed=seed)
+    """Nokta eşleşmelerinden H.
+
+    backend: "ours" | "ours_lo" (LO-RANSAC) | "cv2_ransac" | "magsac".
+    """
+    if backend in ("ours", "ours_lo"):
+        H, mask, _ = ransac_homography(src, dst, thresh=thresh, seed=seed,
+                                       local_opt=(backend == "ours_lo"))
         return H, mask
     flag = {"cv2_ransac": cv2.RANSAC, "magsac": cv2.USAC_MAGSAC}[backend]
     H, mask = cv2.findHomography(src.astype(np.float32), dst.astype(np.float32),

@@ -5,7 +5,8 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from homography import dlt_homography, ransac_homography, apply_homography  # noqa: E402
+from homography import (dlt_homography, ransac_homography, apply_homography,  # noqa: E402
+                        find_homography)
 
 H_TRUE = np.array([[1.05, 0.08, 30.0],
                    [-0.04, 0.98, 12.0],
@@ -52,6 +53,19 @@ def test_lo_ransac_high_outliers():
     assert info["lo_runs"] >= 1
 
 
+def test_find_homography_ours_lo_backend():
+    # Ekip arayüzü: backend="ours_lo" LO-RANSAC'ı çalıştırmalı
+    rng = np.random.default_rng(5)
+    src = rng.uniform(0, 800, (200, 2))
+    dst = apply_homography(H_TRUE, src) + rng.normal(0, 0.5, (200, 2))
+    dst[:80] = rng.uniform(0, 800, (80, 2))             # %40 outlier
+    H, mask = find_homography(src, dst, backend="ours_lo", seed=0)
+    assert mask[80:].mean() > 0.95 and mask[:80].mean() < 0.05
+    corners = np.array([[0, 0], [800, 0], [800, 600], [0, 600]], float)
+    err = np.linalg.norm(apply_homography(H, corners) - apply_homography(H_TRUE, corners), axis=1)
+    assert err.mean() < 2.0, err
+
+
 def test_ransac_with_outliers():
     rng = np.random.default_rng(1)
     src = rng.uniform(0, 800, (300, 2))
@@ -72,5 +86,6 @@ if __name__ == "__main__":
     test_dlt_minimal_4_points()
     test_dlt_batch_matches_single()
     test_ransac_with_outliers()
+    test_find_homography_ours_lo_backend()
     test_lo_ransac_high_outliers()
     print("Tüm testler geçti")

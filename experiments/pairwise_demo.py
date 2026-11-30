@@ -45,7 +45,7 @@ def main():
     os.makedirs(args.out, exist_ok=True)
 
     img_src, img_dst = load_image(args.src), load_image(args.dst)
-    for backend in ["ours", "cv2_ransac", "magsac"]:
+    for backend in ["ours", "ours_lo", "cv2_ransac", "magsac"]:
         H, mask, info = estimate_homography(img_src, img_dst, backend=backend)
         n_in = int(mask.sum()) if len(mask) else 0
         print(f"{backend:11s} eşleşme={info['n_matches']:4d}  inlier={n_in:4d}  "

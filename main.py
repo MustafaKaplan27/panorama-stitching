@@ -15,7 +15,7 @@ from blend import blend
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("folder")
-    ap.add_argument("--backend", default="ours", choices=["ours", "cv2_ransac", "magsac"])
+    ap.add_argument("--backend", default="ours", choices=["ours", "ours_lo", "cv2_ransac", "magsac"])
     ap.add_argument("--blend", default="multiband", choices=["naive", "feather", "multiband"])
     ap.add_argument("--out", default="results")
     args = ap.parse_args()
