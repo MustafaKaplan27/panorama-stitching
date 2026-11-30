@@ -22,31 +22,4 @@ pip install -r requirements.txt
 | `main.py` | Ortak | Uçtan uca panorama |
 | `data/setX/` | Ortak | Fotoğraflar, **soldan sağa** `01.jpg, 02.jpg, ...` |
 
-## Ekip arayüzü (değiştirmeden önce konuşun)
-```python
-# homography.py (Kişi 1)  —  konvansiyon: dst ~ H @ src
-H, inlier_mask, info = estimate_homography(img_src, img_dst, backend="ours")
-#   backend: "ours" | "cv2_ransac" | "magsac"
 
-# registration.py (Kişi 2)
-Hs, ref_index = chain_homographies(images, backend="ours")   # ref ~ Hs[i] @ img_i
-warped, masks = warp_to_canvas(images, Hs)                     # canvas boyutunda, bool maskeler
-
-# blend.py (Kişi 3)
-pano = blend(warped, masks, method="multiband")               # "naive" | "feather" | "multiband"
-```
-Kişi 2 ve 3, Kişi 1'in kodu hazır olmadan `backend="cv2_ransac"` ile çalışabilir.
-
-## Çalıştırma
-```bash
-python tests/test_homography.py                                   # birim testler
-python experiments/pairwise_demo.py data/set1/01.jpg data/set1/02.jpg
-python experiments/robustness.py --image data/set1/01.jpg --trials 10
-python main.py data/set1 --backend ours --blend multiband         # 2. ve 3. kısım bitince
-```
-Çıktılar `results/` klasörüne yazılır (git'e girmez).
-
-## Git kuralları
-- Herkes kendi dosyasında çalışır, `main` dalına küçük ve sık commit atar.
-- Push'tan önce `git pull --rebase`.
-- Fotoğrafları orijinal boyutta `data/` altına koyun (WhatsApp'tan değil, Drive/kablo ile aktarın).
