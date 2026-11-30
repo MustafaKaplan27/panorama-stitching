@@ -218,31 +218,75 @@ Her nokta 20 sahnenin ortalamasıdır (seed = 42). Medyan köşe hatası yalnız
 
 ## 4. Sonuçlar — gerçek fotoğraflar
 
-*Fotoğraflar `data/set1..3` klasörlerine eklenince doldurulacak:*
+### 4.1 Veri: set1 (dış mekan, kampüs)
 
-```
-python experiments/robustness.py --image data/set1/01.jpg --trials 20 --out results/set1
-python experiments/robustness.py --image data/set2/01.jpg --trials 20 --out results/set2
-python experiments/robustness.py --image data/set3/01.jpg --trials 20 --out results/set3
-```
+6 fotoğraf, 1500×2000 dikey, elde tutularak çekildi. İşlemede uzun kenar 1200 px'e küçültüldü. Fotoğraflar sağdan sola çekildiği için soldan sağa olacak şekilde `01.jpg … 06.jpg` olarak yeniden adlandırıldı.
 
-Her komut `results/setX/tablolar.md` dosyasına yukarıdaki biçimde tablolar yazar.
+### 4.2 Ardışık fotoğraf çiftleri (pairwise demo)
 
-| Set | Sahne | %80 outlier başarı (RANSAC / LO / OpenCV / MAGSAC) | σ = 3 px başarı | Not |
+`python experiments/pairwise_demo.py data/set1/0i.jpg data/set1/0j.jpg --out results/pairs/0i_0j`
+
+**Tablo 4 — İnlier sayıları** (eşik 4 px; bizim yöntem simetrik hata, OpenCV/MAGSAC ileri hata kullanır)
+
+| Çift | Eşleşme | Bizim RANSAC | Bizim (τ = 8 px, LO) | OpenCV RANSAC | MAGSAC |
+|---|---|---|---|---|---|
+| 01–02 | 984 | 634 (%64) | 896 | 902 (%92) | 912 (%93) |
+| 02–03 | 651 | 473 (%73) | 571 | 564 (%87) | 572 (%88) |
+| 03–04 | 657 | 377 (%57) | 576 | 570 (%87) | 577 (%88) |
+| 04–05 | 668 | 400 (%60) | 583 | 545 (%82) | 580 (%87) |
+| 05–06 | 807 | 478 (%59) | 563 | 549 (%68) | 555 (%69) |
+
+**İnlier farkı neden var?** İlk bakışta bizim RANSAC'ın %20–30 daha az inlier bulması bir hata gibi görünebilir. Ancak OpenCV'nin bulduğu $H$ bizim ölçütümüzle (simetrik hata < 4 px) değerlendirildiğinde, o da yalnızca 340–700 inlier verir; bu bizim sayılarımızla aynı düzeydedir. Simetrik hata, yaklaşık olarak ileri hatanın iki katıdır. Bu nedenle bizim yöntemde $\tau = 8$ px, OpenCV'deki $\tau = 4$ px'e karşılık gelir ve bu eşikle inlier sayıları OpenCV ile neredeyse aynı çıkar (Tablo 4, 4. sütun). Yani fark algoritmadan değil, hata tanımından kaynaklanır.
+
+**Overlay yorumu.** Beş çiftin hepsinde örtüşme bölgesinde bina kenarları, trafik levhaları, park halindeki arabalar ve parke deseni çift görünmeden üst üste oturuyor. Kalan tek "hayalet" görüntüler yürüyen yayalar ve rüzgârda sallanan ağaçtır. Bunlar sahnedeki hareketten kaynaklanır, geometrik hata değildir; çözümü blending aşamasındadır (dikiş seçimi / multi-band). Inlier'ların çoğu ön plandaki parke zeminde toplanır, çünkü SIFT noktalarının çoğu orada. Ufuktaki binaların da hizalı olması, belirgin bir paralaks olmadığını gösterir.
+
+### 4.3 Dayanıklılık deneyi (set1/01.jpg)
+
+`python experiments/robustness.py --image data/set1/01.jpg --trials 20 --out results/set1`
+
+Düzen 2. bölümdeki ile aynıdır, yalnızca sentetik görüntü yerine gerçek fotoğraf kullanılır. Tam tablolar: `results/set1/tablolar.md`.
+
+**Tablo 5a — Outlier oranına göre başarı (%) / medyan köşe hatası (px)** (σ = 1 px)
+
+| Outlier (%) | Bizim RANSAC | Bizim LO-RANSAC | OpenCV RANSAC | MAGSAC |
 |---|---|---|---|---|
-| set1 | Dış mekan | – | – | – |
-| set2 | İç mekan | – | – | – |
-| set3 | Tekrar eden doku / az detay | – | – | – |
+| 10 | 100 / 1.11 | 100 / 0.87 | 100 / 0.99 | 100 / 0.56 |
+| 30 | 100 / 1.35 | 100 / 0.96 | 100 / 1.02 | 100 / 0.72 |
+| 50 | 100 / 1.26 | 100 / 1.18 | 100 / 0.86 | 100 / 0.74 |
+| 60 | 90 / 1.49 | 100 / 1.07 | 100 / 1.01 | 100 / 1.00 |
+| 70 | 100 / 2.04 | 100 / 1.23 | 100 / 1.09 | 100 / 0.94 |
+| 80 | 65 / 3.93 | **100** / 1.55 | 100 / 1.51 | 95 / 1.32 |
+| 90 | 10 / – | 15 / – | 30 / 9.30 | 15 / – |
 
-### 4.1 Ardışık fotoğraf çiftleri (pairwise demo)
+**Tablo 5b — Gürültüye göre başarı (%) / medyan köşe hatası (px)** (outlier %30)
 
-`python experiments/pairwise_demo.py data/setX/01.jpg data/setX/02.jpg`
-
-| Set | Eşleşme | Inlier (bizim) | Inlier oranı | Overlay yorumu |
+| σ (px) | Bizim RANSAC | Bizim LO-RANSAC | OpenCV RANSAC | MAGSAC |
 |---|---|---|---|---|
-| set1 | – | – | – | – |
-| set2 | – | – | – | – |
-| set3 | – | – | – | – |
+| 0 | 100 / 0.21 | 100 / 0.21 | 100 / 0.21 | 100 / 0.21 |
+| 0.5 | 100 / 0.35 | 100 / 0.35 | 100 / 0.35 | 100 / 0.36 |
+| 1 | 100 / 1.08 | 100 / 0.75 | 100 / 0.93 | 100 / 0.61 |
+| 2 | 55 / 4.51 | **100** / 2.10 | 75 / 4.31 | 100 / 1.49 |
+| 3 | 30 / 7.89 | 55 / 4.86 | 30 / 6.62 | 100 / 1.92 |
+| 5 | 0 / 16.67 | 5 / 16.16 | 0 / 16.76 | 45 / 5.74 |
+
+**Tablo 5c — Ortalama süre (ms)**
+
+| Outlier (%) | Bizim RANSAC | Bizim LO-RANSAC | OpenCV RANSAC | MAGSAC |
+|---|---|---|---|---|
+| 50 | 23.3 | 22.7 | 2.2 | 0.4 |
+| 70 | 136.9 | 63.9 | 14.5 | 0.5 |
+| 80 | 193.6 | 207.7 | 38.2 | 0.7 |
+
+*(%90'da başarı %50'nin altında olduğu için medyan hata başarısız tahminleri yansıtır ve "–" ile gösterildi.)*
+
+**Yorum.** Gerçek fotoğrafta sonuçlar sentetik deneyle aynı eğilimi gösteriyor. Gerçek doku daha fazla tekrar eden desen (parke) içerdiği için hatalar biraz daha yüksek:
+- %80 outlier'da LO-RANSAC, düz RANSAC'ın başarısını %65'ten %100'e çıkarıyor ve OpenCV RANSAC'la aynı düzeye geliyor.
+- σ = 2 px gürültüde LO-RANSAC %100 başarıyla OpenCV RANSAC'ı (%75) geçiyor; yalnızca MAGSAC++ eşit.
+- σ ≥ 3 px'te MAGSAC++ açık ara en iyisi: eşiği marjinalleştirdiği için sabit eşikli yöntemlerin düştüğü yerde çalışmaya devam ediyor.
+
+### 4.4 Diğer setler
+
+set2 (iç mekan) ve set3 (tekrar eden doku / az detay) fotoğrafları eklenince aynı komutlarla doldurulacak.
 
 ## Kaynaklar
 
