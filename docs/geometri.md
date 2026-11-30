@@ -134,10 +134,10 @@ Her nokta 20 sahnenin ortalamasıdır (seed = 42). Medyan köşe hatası yalnız
 
 ## 3. Sonuçlar — sentetik görüntü
 
-![Outlier deneyi](../results/sentetik/outlier_sweep.png)
-![Gürültü deneyi](../results/sentetik/noise_sweep.png)
+![Outlier deneyi — sentetik](img/sentetik_outlier_sweep.png)
+![Gürültü deneyi — sentetik](img/sentetik_noise_sweep.png)
 
-*(Grafikler `results/` altındadır ve git'e girmez; rapora eklerken kopyalayın.)*
+*(Rapordaki görseller `docs/img/` altında git'e eklidir. `results/` ise her çalıştırmada yeniden üretilir ve git'e girmez.)*
 
 **Tablo 1a — Başarı oranı (%) — outlier oranına göre (σ = 1 px)**
 
@@ -222,6 +222,8 @@ Her nokta 20 sahnenin ortalamasıdır (seed = 42). Medyan köşe hatası yalnız
 
 6 fotoğraf, 1500×2000 dikey, elde tutularak çekildi. İşlemede uzun kenar 1200 px'e küçültüldü. Fotoğraflar sağdan sola çekildiği için soldan sağa olacak şekilde `01.jpg … 06.jpg` olarak yeniden adlandırıldı.
 
+![set1 fotoğrafları (soldan sağa)](img/set1_fotograflar.jpg)
+
 ### 4.2 Ardışık fotoğraf çiftleri (pairwise demo)
 
 `python experiments/pairwise_demo.py data/set1/0i.jpg data/set1/0j.jpg --out results/pairs/0i_0j`
@@ -240,11 +242,19 @@ Her nokta 20 sahnenin ortalamasıdır (seed = 42). Medyan köşe hatası yalnız
 
 **Overlay yorumu.** Beş çiftin hepsinde örtüşme bölgesinde bina kenarları, trafik levhaları, park halindeki arabalar ve parke deseni çift görünmeden üst üste oturuyor. Kalan tek "hayalet" görüntüler yürüyen yayalar ve rüzgârda sallanan ağaçtır. Bunlar sahnedeki hareketten kaynaklanır, geometrik hata değildir; çözümü blending aşamasındadır (dikiş seçimi / multi-band). Inlier'ların çoğu ön plandaki parke zeminde toplanır, çünkü SIFT noktalarının çoğu orada. Ufuktaki binaların da hizalı olması, belirgin bir paralaks olmadığını gösterir.
 
+![01–02 eşleşmeleri — bizim RANSAC (yeşil: inlier, kırmızı: outlier)](img/set1_01_02_matches_ours.jpg)
+![01–02 eşleşmeleri — OpenCV RANSAC](img/set1_01_02_matches_opencv.jpg)
+![01–02 hizalama kontrolü (LO-RANSAC, yarı saydam bindirme)](img/set1_01_02_overlay_ours_lo.jpg)
+![03–04 hizalama kontrolü (bizim RANSAC)](img/set1_03_04_overlay_ours.jpg)
+
 ### 4.3 Dayanıklılık deneyi (set1/01.jpg)
 
 `python experiments/robustness.py --image data/set1/01.jpg --trials 20 --out results/set1`
 
 Düzen 2. bölümdeki ile aynıdır, yalnızca sentetik görüntü yerine gerçek fotoğraf kullanılır. Tam tablolar: `results/set1/tablolar.md`.
+
+![Outlier deneyi — set1](img/set1_outlier_sweep.png)
+![Gürültü deneyi — set1](img/set1_noise_sweep.png)
 
 **Tablo 5a — Outlier oranına göre başarı (%) / medyan köşe hatası (px)** (σ = 1 px)
 
@@ -284,9 +294,94 @@ Düzen 2. bölümdeki ile aynıdır, yalnızca sentetik görüntü yerine gerçe
 - σ = 2 px gürültüde LO-RANSAC %100 başarıyla OpenCV RANSAC'ı (%75) geçiyor; yalnızca MAGSAC++ eşit.
 - σ ≥ 3 px'te MAGSAC++ açık ara en iyisi: eşiği marjinalleştirdiği için sabit eşikli yöntemlerin düştüğü yerde çalışmaya devam ediyor.
 
-### 4.4 Diğer setler
+### 4.4 Yeniden izdüşüm (reprojection) hatası — gerçek çiftler
+
+`python experiments/reprojection.py data/set1 --out results/set1`
+
+Gerçek fotoğraflarda $H_{gt}$ bilinmediği için köşe hatası hesaplanamaz. Bunun yerine ileri yönlü yeniden izdüşüm hatası kullanılır:
+
+$$e_i = \| \mathbf{x}'_i - H\mathbf{x}_i \|, \qquad \text{RMSE} = \sqrt{\tfrac{1}{|S|}\textstyle\sum_{i \in S} e_i^2}$$
+
+Her çiftte eşleşmeler bir kez bulunur ve dört yöntem aynı eşleşmeleri kullanır (eşik 4 px).
+
+**Tablo 6a — Kendi inlier'ları üzerinde: inlier sayısı / RMSE (px)**
+
+| Çift | Eşleşme | Bizim RANSAC | Bizim LO-RANSAC | OpenCV RANSAC | MAGSAC |
+|---|---|---|---|---|---|
+| 01-02 | 984 | 649 / 0.89 | 686 / 1.08 | 902 / 1.69 | 912 / 1.76 |
+| 02-03 | 651 | 462 / 0.95 | 472 / 0.98 | 564 / 1.40 | 572 / 1.48 |
+| 03-04 | 657 | 395 / 1.11 | 414 / 1.09 | 570 / 1.87 | 577 / 1.89 |
+| 04-05 | 668 | 428 / 1.02 | 419 / 0.99 | 545 / 2.06 | 580 / 2.00 |
+| 05-06 | 807 | 477 / 0.93 | 472 / 0.90 | 549 / 1.42 | 555 / 1.47 |
+
+**Tablo 6b — Tüm yöntemlerin ortak inlier'ları üzerinde RMSE (px)**
+
+| Çift | Ortak inlier | Bizim RANSAC | Bizim LO-RANSAC | OpenCV RANSAC | MAGSAC |
+|---|---|---|---|---|---|
+| 01-02 | 554 | 0.830 | 1.026 | 1.148 | 1.276 |
+| 02-03 | 456 | 0.931 | 0.930 | 0.950 | 1.064 |
+| 03-04 | 354 | 1.016 | 1.003 | 1.403 | 1.334 |
+| 04-05 | 353 | 0.944 | 0.935 | 1.980 | 1.764 |
+| 05-06 | 466 | 0.902 | 0.889 | 0.963 | 1.079 |
+
+**Yorum.** Tüm yöntemler tüm çiftlerde yaklaşık 1–2 px RMSE ile hizalıyor. 1200 px'lik görüntüde bu, gözle fark edilmeyecek düzeydedir ve overlay'lerdeki temiz görünümle uyumludur.
+
+Tablo 6a'daki fark büyük ölçüde eşik tanımından gelir. OpenCV/MAGSAC daha gevşek ölçütle daha çok ve daha uzak noktaları kabul eder; bu da RMSE'yi yükseltir. Tablo 6b aynı nokta kümesinde karşılaştırır, fakat dikkatli okunmalıdır:
+- Ortak küme pratikte en sıkı yöntemin (bizim simetrik eşiğimiz) inlier kümesine çok yakındır.
+- Bizim $H$ tam da bu noktalara en küçük karelerle oturtulmuştur.
+- Dolayısıyla bu tablo bizim lehimize hafif yanlıdır.
+
+Doğru sonuç şudur: hiçbir yöntem diğerinden belirgin biçimde kötü hizalamıyor. Tek dikkat çeken nokta 04–05 çiftindeki OpenCV RANSAC'ın görece yüksek hatasıdır (~2 px).
+
+### 4.5 Diğer setler
 
 set2 (iç mekan) ve set3 (tekrar eden doku / az detay) fotoğrafları eklenince aynı komutlarla doldurulacak.
+
+## 5. Geliştirme süreci ve başarısız denemeler
+
+Bu bölüm geliştirme sırasında karşılaşılan hataları ve yanlış yorumlanabilecek ara sonuçları belgeler. İlgili commit'ler git geçmişinde görülebilir (`git log`).
+
+### 5.1 Başlangıç: döngülü RANSAC çok yavaştı (commit `76e86e1`)
+
+İlk RANSAC her hipotezi bir Python döngüsünde tek tek üretip değerlendiriyordu. Doğruydu (birim testleri geçti), ancak %70 outlier'da tek bir homografi ~1 sn sürüyordu. Bunun nedeni, $N$'nin $w$ düştükçe hızla artmasıdır (bkz. 1.6'daki tablo: %70'te 652, %80'de 3 309 iterasyon). 6 fotoğraflık bir panorama ve 20×7 sahnelik deneyler için bu süre fazlaydı.
+
+### 5.2 Başarısız deneme: vektörize DLT'de kaybolan çözüm (commit `8d8a59d`)
+
+**Ne yaptık:** DLT'yi toplu (K×4×2) çalışacak şekilde yeniden yazdık. Çok noktalı durumda dev $U$ matrisini (2N×2N) hesaplamamak için `np.linalg.svd(A, full_matrices=False)` kullandık.
+
+**Ne oldu:** Eski ve yeni sürümü aynı veride karşılaştıran ölçüm betiğinde yeni sürümün başarısı çöktü:
+
+| Outlier (%) | Döngülü (eski) | İlk vektörize deneme | İlk deneme + LO |
+|---|---|---|---|
+| 50 | 100% | **3.3%** | 76.7% |
+| 70 | 100% | **0%** | 16.7% |
+| 80 | 83.3% | **0%** | 0% |
+
+Var olan birim testlerinden biri (`test_ransac_with_outliers`) de kırıldı.
+
+**Neden:** 4 noktada $A$ matrisi 8×9 boyutundadır. `full_matrices=False` ile SVD yalnızca $\min(8, 9) = 8$ sağ tekil vektör döndürür. Aradığımız çözüm, $A$'nın sıfır uzayındaki **9. vektördür** ve bu vektör hiç hesaplanmıyordu. Kod hata vermeden anlamsız bir $H$ üretiyordu. Bunu, aynı 4 nokta için bilinen bir $H$ ile toplu ve tekli DLT sonuçlarını karşılaştırarak bulduk.
+
+**Düzeltme:** 4 noktada $A$'ya bir sıfır satır eklenerek 9×9 yapılır (çözüm değişmez). Ardından vektörize sürüm eskisiyle aynı başarıyı ~6–8 kat hızlı verdi (Tablo 3).
+
+**Ders:** Mevcut DLT testi 50 noktayla çalışıyordu, bu yüzden 8×9 durumunu hiç denemiyordu. RANSAC'ın asıl kullandığı minimal durum (4 nokta) test edilmiyordu. İki yeni test eklendi: `test_dlt_minimal_4_points` ve `test_dlt_batch_matches_single`.
+
+### 5.3 Yanıltıcı ara sonuç: "bizim RANSAC %30 daha az inlier buluyor"
+
+İlk gerçek fotoğraf denemesinde (set1, pairwise demo) bizim RANSAC her çiftte OpenCV'den %20–30 daha az inlier buldu (ör. 01–02: 634'e karşı 902). İlk akla gelen yorum "bizim uygulamada hata var" idi.
+
+**İnceleme:**
+- OpenCV'nin bulduğu $H$ bizim ölçütümüzle (simetrik hata < 4 px) değerlendirildiğinde, o da yalnızca 340–700 inlier verdi.
+- Bizim eşiği 8 px yapınca inlier sayıları OpenCV ile neredeyse aynı çıktı (Tablo 4).
+
+**Sonuç:** Algoritmada hata yok. Simetrik hata yaklaşık iki kat büyük olduğu için aynı sayısal eşik bizde daha sıkı bir ölçüttür (bkz. 1.5). Bu yüzden yöntemleri inlier sayısıyla değil, köşe hatası (sentetik) ve aynı nokta kümesindeki yeniden izdüşüm hatası (gerçek) ile karşılaştırıyoruz.
+
+### 5.4 Hatalı test tasarımı (commit `7338149`)
+
+`backend="ours_lo"` için yazdığımız ilk test, $H$'nin elemanlarını sabit bir toleransla (`atol=0.05`) karşılaştırıyordu ve başarısız oldu. Sorun kodda değil testteydi: $H$'nin elemanları çok farklı ölçeklerde ($h_{13} \approx 30$ px öteleme, $h_{31} \approx 10^{-4}$). Bu yüzden eleman bazlı tek bir tolerans anlamsızdır. Test, diğer testlerde olduğu gibi piksel cinsinden köşe hatasıyla yeniden yazıldı.
+
+### 5.5 Bilinen sınırlama: %90 outlier
+
+%90 outlier'da gerekli iterasyon sayısı ~53 000'dir, ama `max_iters = 5000` ile sınırlıyız. Bu nedenle başarı %10–30'da kalıyor. Üst sınırı artırmak süreyi ~10 kat uzatır. Gerçek fotoğraf çiftlerimizde outlier oranı yaklaşık %7–32 aralığında olduğu için (Tablo 4, OpenCV/MAGSAC inlier oranları) bu sınır pratikte sorun oluşturmuyor ve değiştirilmedi.
 
 ## Kaynaklar
 
