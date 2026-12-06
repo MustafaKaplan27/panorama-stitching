@@ -10,16 +10,21 @@ Methods from simple to best:
     average   - normal average in the overlaps
     feather   - weighted average, the weight goes down to 0 at the border of each photo
     multiband - Laplacian pyramid blending (not done yet)
+gain_compensation() can fix the brightness of the photos before blending.
 
 We wrote all the algorithms with numpy. OpenCV is only used in the tests and experiments.
 """
 import numpy as np
 
 
-def blend(warped_images, masks, method="multiband"):
+def blend(warped_images, masks, method="multiband", gain=False):
     """Main function, main.py calls this.
     method: "naive" | "average" | "feather" | "multiband"
+    gain  : False | True | "per_channel"  (do gain compensation before blending)
     """
+    if gain:
+        warped_images = gain_compensation(warped_images, masks,
+                                          per_channel=(gain == "per_channel"))
     if method == "naive":
         return naive_blend(warped_images, masks)
     if method == "average":
@@ -173,6 +178,101 @@ def multiband_blend(warped_images, masks, levels=5):
     raise NotImplementedError
 
 
-def gain_compensation(warped_images, masks):
-    """TODO (Mohamed): fix brightness differences between the photos."""
-    raise NotImplementedError
+# ------------------------------------------------------------- gain compensation
+def shrink_mask(mask, r=2):
+    """Make a mask r pixels smaller on every side. The warping makes the outer
+    pixels a bit darker, so we don't use them when we measure brightness."""
+    m = np.asarray(mask, dtype=bool).copy()
+    for _ in range(r):
+        inner = m.copy()
+        inner[1:, :] &= m[:-1, :]       # pixel above must be inside
+        inner[:-1, :] &= m[1:, :]       # below
+        inner[:, 1:] &= m[:, :-1]       # left
+        inner[:, :-1] &= m[:, 1:]       # right
+        inner[0, :] = inner[-1, :] = False      # canvas edge is outside
+        inner[:, 0] = inner[:, -1] = False
+        m = inner
+    return m
+
+
+def overlap_statistics(warped_images, masks, per_channel=False, min_overlap=100):
+    """For every pair of photos (i, j):
+        N_ij      = number of pixels in the overlap
+        I_ij[i,j] = mean brightness of photo i in this overlap (I_ij[j,i] is for photo j)
+    Brightness = mean of the 3 channels, or each channel alone if per_channel=True.
+    We skip overlaps with less than min_overlap pixels."""
+    imgs, m = _to_float_stack(warped_images, masks)
+    if not per_channel:
+        imgs = imgs.mean(axis=3, keepdims=True)     # brightness = mean of the channels
+    m = np.stack([shrink_mask(mk) for mk in m])
+    n, c = len(imgs), imgs.shape[3]
+    N_ij = np.zeros((n, n))
+    I_ij = np.zeros((n, n, c))
+    for i in range(n):
+        for j in range(i + 1, n):
+            both = m[i] & m[j]
+            count = int(both.sum())
+            if count < min_overlap:
+                continue
+            N_ij[i, j] = N_ij[j, i] = count
+            I_ij[i, j] = imgs[i][both].mean(axis=0)
+            I_ij[j, i] = imgs[j][both].mean(axis=0)
+    return N_ij, (I_ij if per_channel else I_ij[..., 0])
+
+
+def compute_gains(warped_images, masks, sigma_n=10.0, sigma_g=0.1, per_channel=False):
+    """One brightness number g_i (gain) for each photo (Brown and Lowe 2007).
+
+    We make this as small as possible:
+      E = 1/2 sum_ij N_ij [ (g_i I_ij - g_j I_ji)^2 / sigma_n^2  +  (1 - g_i)^2 / sigma_g^2 ]
+      1st part: two photos should have the same brightness in their overlap
+      2nd part: gains stay close to 1 (if not, all gains = 0 would also "work")
+      sigma_n = noise we expect (10 grey levels), sigma_g = how much a gain can change (~10%)
+    dE/dg_i = 0 gives a small linear system A g = rhs (one row for each photo).
+    We solve it with np.linalg.solve.
+    Returns (N,) gains, or (N, C) if per_channel=True.
+    """
+    N_ij, I_ij = overlap_statistics(warped_images, masks, per_channel)
+    a = 1.0 / sigma_n ** 2
+    b = 1.0 / sigma_g ** 2
+    if I_ij.ndim == 2:
+        I_ij = I_ij[..., None]
+    n, c = len(N_ij), I_ij.shape[2]
+
+    gains = np.ones((n, c))
+    for ch in range(c):
+        I = I_ij[..., ch]
+        A = np.zeros((n, n))
+        rhs = np.zeros(n)
+        for i in range(n):
+            for j in range(n):
+                if i == j or N_ij[i, j] == 0:
+                    continue
+                A[i, i] += N_ij[i, j] * (2 * a * I[i, j] ** 2 + b)
+                A[i, j] -= 2 * a * N_ij[i, j] * I[i, j] * I[j, i]
+                rhs[i] += b * N_ij[i, j]
+        # A photo without overlaps keeps gain 1
+        alone = np.diag(A) == 0
+        A[alone, alone] = 1.0
+        rhs[alone] = 1.0
+        gains[:, ch] = np.linalg.solve(A, rhs)
+    return gains if per_channel else gains[:, 0]
+
+
+def apply_gains(warped_images, masks, gains):
+    """Multiply each photo with its gain (only where the photo is)."""
+    out = []
+    for img, mk, g in zip(warped_images, masks, gains):
+        scaled = np.asarray(img, dtype=np.float64) * np.asarray(g)
+        scaled[~np.asarray(mk, dtype=bool)] = 0
+        out.append(np.clip(np.rint(scaled), 0, 255).astype(np.uint8))
+    return out
+
+
+def gain_compensation(warped_images, masks, per_channel=False, return_gains=False):
+    """Fix brightness differences between the photos. Do it BEFORE blending.
+    per_channel=True also fixes colour differences (white balance).
+    Returns the fixed images (and the gains if return_gains=True)."""
+    gains = compute_gains(warped_images, masks, per_channel=per_channel)
+    out = apply_gains(warped_images, masks, gains)
+    return (out, gains) if return_gains else out

@@ -117,3 +117,53 @@ def test_grayscale_input_works():
     gray = [im[..., 0] for im in imgs]
     out = feather_blend(gray, masks)
     assert out.shape == gray[0].shape and out.dtype == np.uint8
+
+
+# ---------------------------------------------------------- gain compensation
+from blend import compute_gains, gain_compensation, shrink_mask  # noqa: E402
+
+
+def test_shrink_mask():
+    mask = np.zeros((10, 10), bool)
+    mask[2:8, 2:8] = True                          # a 6x6 square
+    small = shrink_mask(mask, r=2)
+    assert small.sum() == 2 * 2                    # 6 - 2*2 = 2 -> a 2x2 square
+    assert small[4:6, 4:6].all()
+
+
+def test_gains_fix_a_darker_photo():
+    """Same scene but the right photo has only 70% of the brightness. After gain
+    compensation both photos must have (almost) the same brightness."""
+    imgs, masks = two_overlapping_photos(h=60, w=100, overlap=40,
+                                         left_value=150, right_value=105)
+    g = compute_gains(imgs, masks, sigma_g=1.0)    # gains are only pulled a little to 1
+    assert abs((g[1] / g[0]) - 150 / 105) < 0.02
+    fixed = gain_compensation(imgs, masks)
+    overlap = masks[0] & masks[1]
+    gap_before = abs(int(imgs[0][overlap].mean()) - int(imgs[1][overlap].mean()))
+    gap_after = abs(int(fixed[0][overlap].mean()) - int(fixed[1][overlap].mean()))
+    assert gap_after < gap_before / 2
+
+
+def test_equal_photos_keep_gain_one():
+    imgs, masks = two_overlapping_photos(left_value=120, right_value=120)
+    assert np.allclose(compute_gains(imgs, masks), 1.0, atol=1e-6)
+
+
+def test_photo_without_overlap_keeps_gain_one():
+    imgs, masks = two_overlapping_photos()
+    lonely = np.zeros_like(masks[0])               # a third photo that covers nothing
+    g = compute_gains(imgs + [np.zeros_like(imgs[0])], masks + [lonely])
+    assert g[2] == 1.0
+
+
+def test_per_channel_gains_shape():
+    imgs, masks = two_overlapping_photos()
+    g = compute_gains(imgs, masks, per_channel=True)
+    assert g.shape == (2, 3)
+
+
+def test_blend_with_gain_option_runs():
+    imgs, masks = two_overlapping_photos(left_value=150, right_value=105)
+    out = blend(imgs, masks, method="feather", gain=True)
+    assert out.shape == imgs[0].shape
