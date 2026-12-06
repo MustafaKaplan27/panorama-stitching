@@ -5,11 +5,13 @@ What it does:
   2. Measures the brightness difference in the overlaps before and after
   3. Stress test: makes one photo darker on purpose (like the camera changed
      its exposure a lot) and checks if the gains fix it
-  4. Saves the feather panorama without and with gain compensation
+  4. Saves the panorama without and with gain compensation, one above the other.
+     Tip: use --method naive to SEE the brightness steps. Feather spreads a
+     brightness step over a big area so you can't see it well.
 
 How to run it (from the project folder):
     python experiments/gain_experiment.py data/set1 --photos 2-6
-    python experiments/gain_experiment.py data/set1 --photos 2-6 --darken 4 --factor 0.6
+    python experiments/gain_experiment.py data/set1 --photos 2-6 --darken 4 --factor 0.6 --method naive
 
 The pictures go to results/gain/ (git ignores results/).
 """
@@ -21,7 +23,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from blend import apply_gains, compute_gains, feather_blend, overlap_statistics  # noqa: E402
+from blend import apply_gains, blend, compute_gains, overlap_statistics  # noqa: E402
 from blend_compare import crop_to_content  # noqa: E402
 from blend_inputs import load_blend_inputs  # noqa: E402
 
@@ -46,7 +48,7 @@ def opencv_gains(warped, masks):
     return np.array([g.ravel()[0] for g in comp.getMatGains()])
 
 
-def run(name, warped, masks, union, out_dir, first_photo):
+def run(name, warped, masks, union, out_dir, first_photo, method="feather"):
     print(f"\n=== {name} ===")
     ours = compute_gains(warped, masks)
     theirs = opencv_gains(warped, masks)
@@ -57,11 +59,15 @@ def run(name, warped, masks, union, out_dir, first_photo):
     before, after = overlap_mismatch(warped, masks), overlap_mismatch(fixed, masks)
     print(f"brightness mismatch in overlaps: before {before:5.2f}  ->  after {after:5.2f}"
           "  (grey levels, 0 = perfect)")
-    for label, imgs in [("feather_no_gain", warped), ("feather_gain", fixed)]:
-        path = os.path.join(out_dir, f"{name}_{label}.jpg")
-        cv2.imwrite(path, crop_to_content(feather_blend(imgs, masks), union),
-                    [cv2.IMWRITE_JPEG_QUALITY, 92])
-        print("saved", path)
+    panos = []
+    for label, imgs in [("no gain", warped), ("with gain", fixed)]:
+        pano = crop_to_content(blend(imgs, masks, method=method), union)
+        cv2.putText(pano, f"{method}, {label}", (40, 150), cv2.FONT_HERSHEY_SIMPLEX,
+                    4, (0, 0, 255), 10)
+        panos.append(pano)
+    path = os.path.join(out_dir, f"{name}_{method}_before_after.jpg")
+    cv2.imwrite(path, np.vstack(panos), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    print("saved", path)
 
 
 def main():
@@ -71,6 +77,7 @@ def main():
     ap.add_argument("--darken", type=int, default=None,
                     help="photo number (as in the folder) to make darker for the stress test")
     ap.add_argument("--factor", type=float, default=0.7, help="brightness factor for --darken")
+    ap.add_argument("--method", default="feather", help="blending method for the pictures")
     ap.add_argument("--out", default="results")
     args = ap.parse_args()
 
@@ -81,7 +88,7 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     tag = os.path.basename(os.path.normpath(args.folder))
 
-    run(f"{tag}_real", warped, masks, union, out_dir, first)
+    run(f"{tag}_real", warped, masks, union, out_dir, first, args.method)
 
     if args.darken is not None:
         k = args.darken - first
@@ -89,7 +96,7 @@ def main():
         dark[k] = np.clip(dark[k].astype(np.float64) * args.factor, 0, 255).astype(np.uint8)
         print(f"\n(photo {args.darken} made {args.factor:.0%} as bright; ideal gain for it "
               f"is about {1 / args.factor:.3f} relative to the others)")
-        run(f"{tag}_darkened{args.darken}", dark, masks, union, out_dir, first)
+        run(f"{tag}_darkened{args.darken}", dark, masks, union, out_dir, first, args.method)
 
         # See how sigma_g (how strong the gains are pulled to 1) changes the result
         print(f"\nsigma_g sweep (gain found for photo {args.darken}; ideal ~{1 / args.factor:.3f}):")
