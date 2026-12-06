@@ -12,6 +12,7 @@ What it does:
 How to run it (from the project folder):
     python experiments/gain_experiment.py data/set1 --photos 2-6
     python experiments/gain_experiment.py data/set1 --photos 2-6 --darken 4 --factor 0.6 --method naive
+    python experiments/gain_experiment.py data/set2 --method naive --per-channel
 
 The pictures go to results/gain/ (git ignores results/).
 """
@@ -48,14 +49,24 @@ def opencv_gains(warped, masks):
     return np.array([g.ravel()[0] for g in comp.getMatGains()])
 
 
-def run(name, warped, masks, union, out_dir, first_photo, method="feather"):
+def run(name, warped, masks, union, out_dir, first_photo, method="feather",
+        per_channel=False):
     print(f"\n=== {name} ===")
     ours = compute_gains(warped, masks)
     theirs = opencv_gains(warped, masks)
     print("photo   our gain   OpenCV gain   (both scaled so the first photo = 1.000)")
     for k, (g1, g2) in enumerate(zip(ours / ours[0], theirs / theirs[0])):
         print(f"  {first_photo + k:2d}     {g1:7.3f}      {g2:7.3f}")
-    fixed = apply_gains(warped, masks, ours)
+    if per_channel:
+        # One gain for each colour channel, this also fixes colour (white balance) differences
+        ours_c = compute_gains(warped, masks, per_channel=True)
+        print("per-channel gains (B, G, R), scaled so the first photo = 1.000:")
+        for k, g in enumerate(ours_c / ours_c[0]):
+            print(f"  {first_photo + k:2d}     " + "  ".join(f"{v:6.3f}" for v in g))
+        fixed = apply_gains(warped, masks, ours_c)
+        name += "_per_channel"
+    else:
+        fixed = apply_gains(warped, masks, ours)
     before, after = overlap_mismatch(warped, masks), overlap_mismatch(fixed, masks)
     print(f"brightness mismatch in overlaps: before {before:5.2f}  ->  after {after:5.2f}"
           "  (grey levels, 0 = perfect)")
@@ -78,6 +89,8 @@ def main():
                     help="photo number (as in the folder) to make darker for the stress test")
     ap.add_argument("--factor", type=float, default=0.7, help="brightness factor for --darken")
     ap.add_argument("--method", default="feather", help="blending method for the pictures")
+    ap.add_argument("--per-channel", action="store_true",
+                    help="one gain per colour channel (also fixes colour shifts)")
     ap.add_argument("--out", default="results")
     args = ap.parse_args()
 
@@ -88,7 +101,7 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     tag = os.path.basename(os.path.normpath(args.folder))
 
-    run(f"{tag}_real", warped, masks, union, out_dir, first, args.method)
+    run(f"{tag}_real", warped, masks, union, out_dir, first, args.method, args.per_channel)
 
     if args.darken is not None:
         k = args.darken - first
@@ -96,7 +109,8 @@ def main():
         dark[k] = np.clip(dark[k].astype(np.float64) * args.factor, 0, 255).astype(np.uint8)
         print(f"\n(photo {args.darken} made {args.factor:.0%} as bright; ideal gain for it "
               f"is about {1 / args.factor:.3f} relative to the others)")
-        run(f"{tag}_darkened{args.darken}", dark, masks, union, out_dir, first, args.method)
+        run(f"{tag}_darkened{args.darken}", dark, masks, union, out_dir, first, args.method,
+            args.per_channel)
 
         # See how sigma_g (how strong the gains are pulled to 1) changes the result
         print(f"\nsigma_g sweep (gain found for photo {args.darken}; ideal ~{1 / args.factor:.3f}):")
