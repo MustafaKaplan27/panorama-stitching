@@ -167,3 +167,95 @@ def test_blend_with_gain_option_runs():
     imgs, masks = two_overlapping_photos(left_value=150, right_value=105)
     out = blend(imgs, masks, method="feather", gain=True)
     assert out.shape == imgs[0].shape
+
+
+# ------------------------------------------------------- pyramids + multi-band
+from blend import (collapse_pyramid, fill_outside, gaussian_blur,  # noqa: E402
+                   laplacian_pyramid, multiband_blend, seam_masks)
+
+
+def test_blur_matches_opencv():
+    rng = np.random.default_rng(2)
+    img = (rng.random((41, 57, 3)) * 255).astype(np.float32)
+    k = np.array([1, 4, 6, 4, 1], np.float32) / 16
+    ref = cv2.sepFilter2D(img, -1, k, k, borderType=cv2.BORDER_REFLECT_101)
+    assert np.abs(gaussian_blur(img) - ref).max() < 1e-3
+
+
+def test_laplacian_pyramid_gives_back_the_same_image():
+    """Split into bands and add them back must give (almost) the same image,
+    also for odd image sizes."""
+    rng = np.random.default_rng(3)
+    img = (rng.random((101, 77, 3)) * 255).astype(np.float32)
+    back = collapse_pyramid(laplacian_pyramid(img, 4))
+    assert np.abs(back - img).max() < 1e-2
+
+
+def test_fill_outside_keeps_inside_and_fills_outside():
+    img = np.zeros((40, 40, 3), np.float32)
+    mask = np.zeros((40, 40), bool)
+    mask[:, :20] = True
+    img[mask] = 100
+    filled = fill_outside(img, mask)
+    assert np.allclose(filled[mask], 100, atol=1e-3)        # inside not changed
+    assert np.allclose(filled[~mask], 100, atol=1)          # outside is not black
+
+
+def test_seam_masks_split_the_canvas():
+    _, masks = two_overlapping_photos()
+    seams = seam_masks(masks)
+    union = masks[0] | masks[1]
+    assert not np.any(seams[0] & seams[1])                  # no pixel given twice
+    assert np.array_equal(seams[0] | seams[1], union)       # every pixel given once
+    assert np.all(seams[0] <= masks[0])                     # only inside its own photo
+
+
+def test_multiband_identical_photos_give_the_same_photo():
+    rng = np.random.default_rng(4)
+    img = rng.integers(0, 256, (64, 96, 3), dtype=np.uint8)
+    m1 = np.zeros((64, 96), bool)
+    m2 = np.zeros((64, 96), bool)
+    m1[:, :60] = True
+    m2[:, 36:] = True
+    a, b = img.copy(), img.copy()
+    a[~m1] = 0
+    b[~m2] = 0
+    out = multiband_blend([a, b], [m1, m2], levels=4)
+    assert np.abs(out.astype(int) - img).max() <= 2
+
+
+def test_multiband_has_no_hard_step_and_no_dark_halo():
+    imgs, masks = two_overlapping_photos(h=64, w=120, overlap=60,
+                                         left_value=80, right_value=160)
+    out = multiband_blend(imgs, masks, levels=4).astype(int)
+    row = out[32, :, 0]
+    assert np.abs(np.diff(row)).max() <= 10                 # smooth, no hard seam
+    assert row.min() >= 75                                  # no dark halo at the edges
+    assert np.all(out[~(masks[0] | masks[1])] == 0)         # empty canvas stays black
+
+
+def test_multiband_keeps_sharp_details_unlike_feather():
+    """A thin line that is only in the left photo. It is in the overlap but on the
+    left photo's side of the seam. Multi-band keeps it (almost) at full strength,
+    feather makes it weak (half transparent)."""
+    imgs, masks = two_overlapping_photos(h=64, w=120, overlap=60,
+                                         left_value=100, right_value=100)
+    imgs[0][:, 70] = 250                                    # the thin line
+    line_mb = multiband_blend(imgs, masks, levels=4)[32, 70, 0]
+    line_fe = feather_blend(imgs, masks)[32, 70, 0]
+    assert line_mb > 200
+    assert line_fe < line_mb
+
+
+def test_multiband_grayscale_and_odd_size():
+    imgs, masks = two_overlapping_photos(h=37, w=53, overlap=21)
+    gray = [im[..., 0] for im in imgs]
+    out = multiband_blend(gray, masks)
+    assert out.shape == gray[0].shape and out.dtype == np.uint8
+
+
+def test_distance_transform_without_canvas_edge():
+    mask = np.zeros((9, 9), bool)
+    mask[:, :4] = True                                      # left part of the canvas
+    d = distance_transform(mask, edge_is_border=False)
+    assert d[0, 3] == 1.0 and d[0, 0] == 4.0                # only the real border counts

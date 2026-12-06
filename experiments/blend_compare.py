@@ -8,6 +8,8 @@ How to run it (from the project folder):
     python experiments/blend_compare.py data/set1 --photos 2-6
     # also save one close up with all methods next to each other:
     python experiments/blend_compare.py data/set1 --photos 2-6 --zoom 1100,250,500,500
+    # with gain compensation before blending (on | per_channel):
+    python experiments/blend_compare.py data/set2 --gain per_channel
 
 The pictures go to results/blend/ (git ignores results/).
 """
@@ -23,7 +25,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from blend import blend, feather_weights  # noqa: E402
 from blend_inputs import load_blend_inputs  # noqa: E402
 
-METHODS = ["naive", "average", "feather"]
+METHODS = ["naive", "average", "feather", "multiband"]
 
 
 def crop_to_content(img, union_mask):
@@ -51,6 +53,8 @@ def main():
     ap.add_argument("folder")
     ap.add_argument("--photos", default=None, help='e.g. "2-6" (default: all)')
     ap.add_argument("--methods", nargs="+", default=METHODS)
+    ap.add_argument("--gain", default="off", choices=["off", "on", "per_channel"],
+                    help="gain compensation before blending")
     ap.add_argument("--zoom", default=None,
                     help='close-up "x,y,w,h" in the cropped panorama (pixels)')
     ap.add_argument("--out", default="results")
@@ -66,11 +70,14 @@ def main():
     tag = os.path.basename(os.path.normpath(args.folder))
     if args.photos:
         tag += f"_photos{args.photos}"
+    gain = {"off": False, "on": True, "per_channel": "per_channel"}[args.gain]
+    if gain:
+        tag += f"_gain{'' if gain is True else '_per_channel'}"
 
     zooms = []
     for method in args.methods:
         t = time.time()
-        pano = crop_to_content(blend(warped, masks, method=method), union)
+        pano = crop_to_content(blend(warped, masks, method=method, gain=gain), union)
         secs = time.time() - t
         path = os.path.join(out_dir, f"{tag}_{method}.jpg")
         cv2.imwrite(path, pano, [cv2.IMWRITE_JPEG_QUALITY, 92])
