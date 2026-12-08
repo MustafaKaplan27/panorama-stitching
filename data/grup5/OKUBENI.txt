@@ -1,0 +1,39 @@
+Merhaba,
+
+Grup 5 olarak eşleştirme çıktılarımızı gönderiyoruz. Ekte iki fotoğraf seti var: panorama demosu için 3 fotoğraf ve ek test için 3 kilim fotoğrafı. Her set için görüntüler ve eşleşme CSV'leri ekte.
+
+1) PANORAMA SETİ (demo için bunu kullanmanızı öneriyoruz)
+pano_1.png, pano_2.png, pano_3.png: Aynı yerde durup kamerayı soldan sağa çevirerek çektiğimiz üç fotoğraf. Görüntüler 768 piksel genişlik × 1024 piksel yükseklikte.
+- pano_1_2.csv: 193 eşleşme
+- pano_2_3.csv: 187 eşleşme
+Sadece komşu çiftleri verdik. 1 ile 3 çok az örtüşüyor; 1'i 3'e bağlamak için H13 = H23 · H12 kullanabilirsiniz.
+
+Bu sette bir uyarı: Kamera dönerken birkaç santim de kaymış. Bu yüzden yakındaki çimen ile uzaktaki binalar farklı miktarda kayıyor (paralaks). Bizim RANSAC kontrolümüzde (3 piksel eşik) eşleşmelerin yüzde 82 ile 89'u tek bir homografiye uydu. Uymayanların çoğu aslında doğru eşleşme; arka plandaki binalarda ve tabelada, çimenin homografisinden 4-5 piksel kadar sapıyorlar. Tek homografiyle birleştirince bina kenarlarında hafif bir çiftleşme görebilirsiniz.
+
+2) KİLİM SETİ (ek test)
+kilim_1.png, kilim_2.png, kilim_3.png: Düz bir yüzeydeki baskılı bir kilimi her seferinde biraz daha yaklaşarak üç kez fotoğrafladık. Görüntüler 768 × 1024 piksel. Yüzey düz olduğu için her çift tam bir homografiyle ilişkili.
+- kilim_1_2.csv: 1060 eşleşme
+- kilim_2_3.csv: 1335 eşleşme
+- kilim_1_3.csv: 848 eşleşme
+Bu set bir panorama oluşturmaz (fotoğraflar iç içe), ama homografi kestiriminizi test etmek için iyi.
+
+CSV FORMATI (iki sette de aynı)
+Sütunlar: pair_id, img1, img2, x1, y1, x2, y2, distance
+- pair_id: çiftin adı, örneğin pano_1_2
+- img1, img2: görüntü dosyaları. "own/pano_1.png" bizim repodaki yol; size dosya adı yeterli.
+- x1, y1: noktanın 1. görüntüdeki konumu. x sütun, y satır, piksel cinsinden, 0'dan başlıyor.
+- x2, y2: aynı noktanın 2. görüntüdeki konumu.
+- distance: iki descriptor arasındaki Öklid mesafesi. 0 ile √2 arasında; küçük değer daha iyi eşleşme demek.
+
+Örnek satır:
+pano_1_2,own/pano_1.png,own/pano_2.png,440.00,467.00,239.00,455.00,0.1372
+
+NOTLAR
+- Satırlar distance'a göre küçükten büyüğe sıralı; en iyi eşleşmeler en üstte.
+- Ratio test ve cross-check'ten geçen bütün eşleşmeler dosyada. RANSAC uygulamadık; homografiyi RANSAC gibi robust bir yöntemle kestirmeniz gerekiyor.
+- Koordinatlar (x, y) sırasında, yani OpenCV'nin beklediği sırada. x1, y1 ve x2, y2 sütunlarını doğrudan cv2.findHomography'ye verebilirsiniz.
+- Dedektörümüz alt piksel iyileştirmesi yapmadığı için koordinatlar şimdilik tam sayı (440.00 gibi).
+
+Kodumuz ve bütün çıktılarımız: https://github.com/mertasal/feature-matching
+
+Mert Can ve Senem

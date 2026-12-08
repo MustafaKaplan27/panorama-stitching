@@ -66,6 +66,24 @@ def test_find_homography_ours_lo_backend():
     assert err.mean() < 2.0, err
 
 
+def test_load_matches_csv(tmp_path=None):
+    # Grup 5'in CSV formatı: noktalar doğru okunmalı, scale uygulanmalı
+    import tempfile
+    from features import load_matches_csv
+    text = ("pair_id,img1,img2,x1,y1,x2,y2,distance\n"
+            "p_1_2,own/p_1.png,own/p_2.png,440.00,467.00,239.00,455.00,0.1372\n"
+            "p_1_2,own/p_1.png,own/p_2.png,10.00,20.00,30.00,40.00,0.2000\n")
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, "p_1_2.csv")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    src, dst, dist, img1, img2 = load_matches_csv(path, scale=0.5)
+    assert np.allclose(src, [[220, 233.5], [5, 10]])
+    assert np.allclose(dst, [[119.5, 227.5], [15, 20]])
+    assert np.allclose(dist, [0.1372, 0.2])
+    assert (img1, img2) == ("p_1.png", "p_2.png")
+
+
 def test_ransac_with_outliers():
     rng = np.random.default_rng(1)
     src = rng.uniform(0, 800, (300, 2))
@@ -87,5 +105,6 @@ if __name__ == "__main__":
     test_dlt_batch_matches_single()
     test_ransac_with_outliers()
     test_find_homography_ours_lo_backend()
+    test_load_matches_csv()
     test_lo_ransac_high_outliers()
     print("Tüm testler geçti")

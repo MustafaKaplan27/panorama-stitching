@@ -1,4 +1,7 @@
 """Özellik çıkarımı ve eşleştirme (Kişi 1 - Geometri)."""
+import csv
+import os
+
 import cv2
 import numpy as np
 
@@ -50,3 +53,27 @@ def matched_points(kps1, kps2, matches):
     pts1 = np.float64([kps1[m.queryIdx].pt for m in matches])
     pts2 = np.float64([kps2[m.trainIdx].pt for m in matches])
     return pts1, pts2
+
+
+def load_matches_csv(path, scale=1.0):
+    """Grup 5'in eşleşme dosyasını okur (onların eşleşmeleri -> bizim RANSAC).
+
+    CSV sütunları: pair_id, img1, img2, x1, y1, x2, y2, distance
+    Koordinatlar orijinal görüntü boyutunda, (x, y) sırasında.
+
+    scale: Görüntüyü küçülterek yüklediysek (ör. load_image) aynı oranı ver,
+           noktalar da o oranda küçültülür. Varsayılan 1.0 = değiştirme.
+
+    Dönüş: (src, dst, distance, img1, img2)
+        src, dst  : (N,2) noktalar, img2 ~ H @ img1 için doğrudan kullanılabilir
+        distance  : (N,) descriptor mesafeleri (küçük = iyi)
+        img1, img2: görüntü dosya adları (klasör kısmı atılır)
+    """
+    rows = list(csv.DictReader(open(path, encoding="utf-8")))
+    if not rows:
+        raise ValueError(f"{path} boş")
+    xy = np.float64([[r["x1"], r["y1"], r["x2"], r["y2"]] for r in rows]) * scale
+    distance = np.float64([r["distance"] for r in rows])
+    img1 = os.path.basename(rows[0]["img1"])
+    img2 = os.path.basename(rows[0]["img2"])
+    return xy[:, :2], xy[:, 2:], distance, img1, img2
