@@ -1,19 +1,4 @@
-"""Gerçek fotoğraf çiftlerinde yeniden izdüşüm (reprojection) hatası (Kişi 1 - Geometri).
 
-Bir sette ardışık her çift (01-02, 02-03, ...) için tüm yöntemlerle H bulunur ve
-ileri yönlü hata e_i = ||dst_i - H(src_i)|| hesaplanır. İki ölçü verilir:
-
-  1) Kendi inlier'ları üzerinde RMSE: her yöntem kendi seçtiği inlier'larda.
-     (Adil değil: eşiği sıkı olan yöntem doğal olarak düşük hata görür.)
-  2) Ortak inlier'lar üzerinde RMSE: TÜM yöntemlerin inlier saydığı eşleşmeler.
-     Aynı nokta kümesinde karşılaştırma yapar; ancak bu küme pratikte en sıkı
-     eşikli yöntemin (bizim simetrik hata) inlier'larına çok yakındır ve bizim H
-     bu noktalara en küçük karelerle oturtulduğu için hafifçe bizim lehimizedir.
-
-Kullanım:
-    python experiments/reprojection.py data/set1 --out results/set1
-Çıktı: <out>/reprojection.md
-"""
 import argparse
 import glob
 import os
@@ -48,7 +33,6 @@ def main():
 
     for i in range(len(images) - 1):
         pair = f"{i + 1:02d}-{i + 2:02d}"
-        # Eşleşmeler bir kez bulunur, tüm yöntemler aynı eşleşmeleri kullanır
         k1, d1 = detect_and_describe(images[i])
         k2, d2 = detect_and_describe(images[i + 1])
         src, dst = matched_points(k1, k2, match_features(d1, d2))

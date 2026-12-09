@@ -1,4 +1,3 @@
-"""Özellik çıkarımı ve eşleştirme (Kişi 1 - Geometri)."""
 import csv
 import os
 
@@ -43,7 +42,6 @@ def match_features(desc1, desc2, method="sift", ratio=0.75, cross_check=True):
     if not cross_check:
         return list(fwd.values())
     bwd = ratio_matches(desc2, desc1)
-    # Çift yönlü: 1->2 eşleşmesi, 2->1 yönünde de aynı noktayı göstermeli
     return [m for q, m in fwd.items()
             if m.trainIdx in bwd and bwd[m.trainIdx].trainIdx == q]
 
@@ -56,19 +54,7 @@ def matched_points(kps1, kps2, matches):
 
 
 def load_matches_csv(path, scale=1.0):
-    """Grup 5'in eşleşme dosyasını okur (onların eşleşmeleri -> bizim RANSAC).
-
-    CSV sütunları: pair_id, img1, img2, x1, y1, x2, y2, distance
-    Koordinatlar orijinal görüntü boyutunda, (x, y) sırasında.
-
-    scale: Görüntüyü küçülterek yüklediysek (ör. load_image) aynı oranı ver,
-           noktalar da o oranda küçültülür. Varsayılan 1.0 = değiştirme.
-
-    Dönüş: (src, dst, distance, img1, img2)
-        src, dst  : (N,2) noktalar, img2 ~ H @ img1 için doğrudan kullanılabilir
-        distance  : (N,) descriptor mesafeleri (küçük = iyi)
-        img1, img2: görüntü dosya adları (klasör kısmı atılır)
-    """
+    """Grup 5"""
     rows = list(csv.DictReader(open(path, encoding="utf-8")))
     if not rows:
         raise ValueError(f"{path} boş")

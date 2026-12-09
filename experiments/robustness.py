@@ -1,21 +1,4 @@
-"""RANSAC dayanıklılık deneyleri (Kişi 1 - Geometri).
 
-Bilinen (ground-truth) bir homografi ile görüntüyü bükeriz, gerçek SIFT
-eşleşmelerinden temiz bir küme çıkarırız, sonra kontrollü olarak
-  (a) yanlış eşleşme (outlier) oranını,
-  (b) piksel gürültüsünü
-artırıp dört yöntemi karşılaştırırız: bizim RANSAC, bizim LO-RANSAC,
-OpenCV RANSAC, MAGSAC.
-
-Metrik: köşe hatası (HPatches standardı) — görüntünün 4 köşesinin tahmin
-edilen ve gerçek H ile taşındığı konumlar arasındaki ortalama piksel uzaklığı.
-Başarı: köşe hatası < 5 px.
-
-Kullanım:
-    python experiments/robustness.py --image data/set1/01.jpg --out results/set1
-    python experiments/robustness.py            # sentetik görüntüyle
-Çıktılar: outlier_sweep.png, noise_sweep.png ve rapor için tablolar.md
-"""
 import argparse
 import os
 import sys
@@ -31,7 +14,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from features import detect_and_describe, match_features, matched_points  # noqa: E402
 from homography import find_homography, ransac_homography, apply_homography  # noqa: E402
 
-# Her yöntem: (src, dst, seed) -> H
 BACKENDS = {
     "Bizim RANSAC": lambda s, d, seed: find_homography(s, d, "ours", 4.0, seed)[0],
     "Bizim LO-RANSAC": lambda s, d, seed: ransac_homography(
@@ -56,7 +38,6 @@ def synthetic_image(h=600, w=800, seed=0):
 
 
 def random_gt_homography(w, h, rng, strength=0.15):
-    """Köşeleri rastgele oynatarak gerçekçi bir perspektif H üretir."""
     src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
     jitter = rng.uniform(-strength, strength, (4, 2)) * [w, h]
     dst = (src + jitter).astype(np.float32)
@@ -72,7 +53,6 @@ def corner_error(H_est, H_gt, w, h):
 
 
 def clean_correspondences(img, H_gt):
-    """Gerçek SIFT eşleşmelerinden GT ile tutarlı olanları döndürür."""
     h, w = img.shape[:2]
     warped = cv2.warpPerspective(img, H_gt, (w, h))
     k1, d1 = detect_and_describe(img)
@@ -83,8 +63,7 @@ def clean_correspondences(img, H_gt):
 
 
 def contaminate(src, dst, outlier_ratio, noise_sigma, w, h, rng, n=300):
-    """n eşleşme seçer, bir kısmını rastgele yanlış eşleşmeyle değiştirir,
-    hepsine Gauss gürültüsü ekler."""
+
     idx = rng.choice(len(src), min(n, len(src)), replace=False)
     s, d = src[idx].copy(), dst[idx].copy()
     d += rng.normal(0, noise_sigma, d.shape)
@@ -134,7 +113,6 @@ def run_sweep(img, values, kind, trials, seed):
 
 
 def markdown_tables(values, res, xlabel):
-    """Rapor için üç markdown tablosu: başarı, medyan hata, süre."""
     names = list(BACKENDS)
     head = f"| {xlabel} | " + " | ".join(names) + " |\n|---|" + "---|" * len(names) + "\n"
     parts = []

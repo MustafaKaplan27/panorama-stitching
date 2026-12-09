@@ -208,4 +208,3 @@ Silindirik warp'ın ilk sürümünde çıktı genişliği ile giriş genişliği
 - **Sabit f varsayımı:** Silindirik modelde $f$ tüm görüntüler için aynı varsayılıyor ve kameranın yalnızca dikey eksen etrafında döndüğü kabul ediliyor. Belirgin eğim (pitch) olursa panoramanın üst ve alt kenarları dalgalanıyor (set2).
 - **Hız:** Warping numpy ile ~0.2 s/görüntü (OpenCV'den ~20 kat yavaş). Bu ölçekte sorun değil.
 
-*Not: Bu modülün kodunun ve bu rapor bölümünün geliştirilmesinde yapay zekâ asistanı (Claude) kullanıldı. Kullanım, ders sorumlusunun izniyle yapıldı.*

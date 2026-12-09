@@ -1,11 +1,4 @@
-"""Panorama Stitcher: basit masaüstü arayüzü (Tkinter).
 
-    python app.py
-    pyinstaller --onefile --windowed --name PanoramaStitcher app.py   (exe için)
-
-Arayüz yalnızca ekip modüllerini çağırır; hiçbir algoritmayı değiştirmez:
-  features/homography (Kişi 1) -> registration (Kişi 2) -> blend (Kişi 3)
-"""
 import os
 import queue
 import sys
@@ -34,14 +27,12 @@ GAINS = {"Off": False, "On": True, "Per channel": "per_channel"}
 
 
 def app_dir():
-    """Exe olarak çalışınca exe'nin klasörü, yoksa bu dosyanın klasörü."""
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
 
 
 def default_folder():
-    """data/set1 bulunursa onu öner (exe repo içinde ya da yanında olabilir)."""
     base = app_dir()
     for cand in (os.path.join(base, "data", "set1"),
                  os.path.join(base, "..", "data", "set1"),
@@ -52,7 +43,6 @@ def default_folder():
 
 
 def to_photo(img_bgr, max_w, max_h):
-    """OpenCV görüntüsünü alana sığacak şekilde Tk resmine çevir."""
     h, w = img_bgr.shape[:2]
     s = min(max_w / w, max_h / h, 1.0)
     img = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
@@ -61,7 +51,6 @@ def to_photo(img_bgr, max_w, max_h):
 
 
 class ImageView(ttk.Frame):
-    """Pencere boyutuna göre ölçeklenen basit görüntü alanı."""
 
     def __init__(self, parent, placeholder):
         super().__init__(parent)
@@ -290,8 +279,7 @@ class App(tk.Tk):
 
 
 def selftest(folder, out_path):
-    """Arayüzsüz kontrol (exe'nin çalıştığını doğrulamak için):
-    PanoramaStitcher.exe --selftest <klasör> <çıktı.jpg>"""
+
     images = load_set(folder)
     warped, masks, _ = register(images, warp="cylindrical", backend="ours_lo")
     cv2.imwrite(out_path, blend(warped, masks, method="multiband"))

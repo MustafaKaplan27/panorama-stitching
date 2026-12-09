@@ -1,14 +1,4 @@
-"""Grup 5'in eşleşmeleri ile bizim homografi kestirimimiz (Kişi 1 - Geometri).
 
-Grup 5 eşleşmeleri bulup CSV olarak verir; biz RANSAC ile H'yi kestiririz.
-Her CSV için dört yöntem çalıştırılır, inlier oranı ve inlier'ların ileri
-yönlü yeniden izdüşüm hatası (RMSE) yazılır, bir de hizalama kontrolü
-görseli kaydedilir.
-
-Kullanım:
-    python experiments/group5_matches.py data/grup5 --out results/grup5
-Çıktılar: <out>/tablo.md, <out>/overlay_<çift>.jpg
-"""
 import argparse
 import glob
 import os
@@ -45,7 +35,6 @@ def main():
             err = transfer_error(H, src, dst)[mask]
             cells.append(f"{100 * mask.mean():.0f}% / {np.sqrt(np.mean(err ** 2)):.2f}")
             if backend == "ours_lo":
-                # Hizalama kontrolü: img1'i img2'nin üzerine bük ve bindir
                 a = cv2.imread(os.path.join(args.folder, img1))
                 b = cv2.imread(os.path.join(args.folder, img2))
                 cv2.imwrite(os.path.join(args.out, f"overlay_{pair}.jpg"), quick_overlay(a, b, H))
