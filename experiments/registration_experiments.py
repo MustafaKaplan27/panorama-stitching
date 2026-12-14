@@ -1,11 +1,3 @@
-"""Kişi 2 (kayıt + warping) deneyleri — rapordaki tablolar ve görseller.
-
-    python experiments/registration_experiments.py            # hepsi
-    python experiments/registration_experiments.py --only interp focal
-
-Çıktılar: docs/img/reg_*.jpg|png ve ekrana Markdown tablolar.
-cv2.warpPerspective burada YALNIZCA karşılaştırma için kullanılır.
-"""
 import argparse
 import os
 import sys
@@ -50,10 +42,7 @@ def polygon_area(p):
     return 0.5 * abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1)))
 
 
-# ---------------------------------------------------------------- deney 1
 def exp_interp(images, pairwise):
-    """İnterpolasyon: bizim bilinear / en yakın komşu / cv2.warpPerspective.
-    (a) cv2 ile fark, (b) ileri-geri bükme kaybı (PSNR), (c) süre."""
     print("\n## Deney 1 — İnterpolasyon karşılaştırması (set1, görüntü 01 -> 02 düzlemi)\n")
     img = images[0]
     H = pairwise[0]
@@ -80,7 +69,6 @@ def exp_interp(images, pairwise):
         print(f"| Bizim {name} | {dt:.2f} | {diff:.2f} | {psnr(img, back, mb):.2f} |")
     print(f"| cv2.warpPerspective (INTER_LINEAR) | {dt_cv:.3f} | 0 | — |")
 
-    # Yakınlaştırılmış görsel: kenar bölgesinde merdiven etkisi
     m = results["bilinear"][1]
     ys, xs = np.nonzero(m)
     cy, cx = int(np.median(ys)), int(np.median(xs))
@@ -92,9 +80,7 @@ def exp_interp(images, pairwise):
     save_small(os.path.join(OUT, "reg_interp_zoom.jpg"), np.hstack(tiles))
 
 
-# ---------------------------------------------------------------- deney 2
 def exp_focal(name, images, infos, Hs_pair):
-    """Odak uzaklığı: Szeliski formülü vs bizim arama yöntemi."""
     pairs = inlier_pairs(infos)
     shape = images[0].shape
     f_sz = estimate_focal_szeliski(Hs_pair, shape)
@@ -105,9 +91,7 @@ def exp_focal(name, images, infos, Hs_pair):
     return f_sz, f_s, res, fs, curve
 
 
-# ---------------------------------------------------------------- deney 3
 def exp_reference(name, images, Hs_pair):
-    """Referans seçimi: ilk / orta / son görüntü (düzlemsel warp)."""
     rows = []
     n = len(images)
     for ref in sorted({0, (n - 1) // 2, n - 1}):
@@ -124,10 +108,7 @@ def exp_reference(name, images, Hs_pair):
     return rows
 
 
-# ---------------------------------------------------------------- deney 4
 def exp_drift(name, images, Hs_pair):
-    """Zincir hatası: H_{i->i+2} zincirlenmiş (H_{i+1->i+2} H_{i->i+1}) ile
-    doğrudan kestirilen arasındaki köşe farkı (piksel)."""
     out = []
     corners = image_corners(images[0].shape)
     for i in range(len(images) - 2):
@@ -142,9 +123,7 @@ def exp_drift(name, images, Hs_pair):
     return out
 
 
-# ---------------------------------------------------------------- deney 5
 def exp_warp_models(name, images):
-    """Düzlemsel vs silindirik (kayma) vs silindirik (tam H). Panorama görselleri."""
     rows = []
     for warp, model in (("plane", None), ("cylindrical", "homography"), ("cylindrical", "translation")):
         label = warp if model is None else f"{warp}-{model}"
@@ -160,7 +139,6 @@ def exp_warp_models(name, images):
         pano = blend(warped, masks, method="multiband")
         save_small(os.path.join(OUT, f"reg_{name}_{label}.jpg"), pano)
         if label == "cylindrical-translation":
-            # blend'e giden maskeler (örtüşmeler koyu) — rapor için
             ov = (np.sum(masks, axis=0) > 1)
             vis = np.zeros(masks[0].shape + (3,), np.uint8)
             colors = [(66, 135, 245), (245, 170, 66), (90, 200, 90), (200, 90, 200),

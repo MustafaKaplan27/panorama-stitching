@@ -1,27 +1,3 @@
-"""Our blending compared with OpenCV's blending functions (Mohamed).
-
-We use OpenCV here ONLY to compare (instructor's rule).
-Both multi-band versions get the same seams (ours). So we compare only
-the blending and not how the seams are chosen.
-
-Numbers for each method:
-  time             : seconds
-  artificial edges : seams that the blending MADE. In the overlaps we count the
-                     pixels where the jump to the next pixel is more than 5 grey
-                     levels stronger than in ALL the original photos there
-                     (per 10,000 overlap pixels, 0 = none). This works for every
-                     method, it doesn't matter where its seams are.
-  sharpness        : how much detail is still there in the overlaps, compared
-                     with the original photos (1.00 = same, lower = blurry or ghosts)
-  vs OpenCV        : PSNR in dB between our result and OpenCV's for the same
-                     method (higher = more similar, above ~35 dB you can't see a difference)
-
-How to run it (from the project folder):
-    python experiments/blend_vs_opencv.py data/set1 --photos 2-6 --zoom 2700,950,600,600
-    python experiments/blend_vs_opencv.py data/set2
-
-The pictures go to results/opencv/ (git ignores results/).
-"""
 import argparse
 import os
 import sys
@@ -36,12 +12,7 @@ from blend_compare import crop_to_content  # noqa: E402
 from blend_inputs import load_blend_inputs  # noqa: E402
 
 
-# ------------------------------------------------------------ OpenCV (reference)
 def opencv_blend(warped, masks, kind, levels=5):
-    """Runs OpenCV's FeatherBlender or MultiBandBlender (only to compare).
-    kind "feather"  : gets the normal masks, OpenCV makes its own distance weights
-                      (default sharpness 0.02 = the fade is ~50 px wide)
-    kind "multiband": gets our seam masks and the same number of bands as ours"""
     H, W = masks[0].shape
     if kind == "feather":
         blender = cv2.detail_FeatherBlender(sharpness=0.02)
@@ -58,21 +29,18 @@ def opencv_blend(warped, masks, kind, levels=5):
     return out
 
 
-# ------------------------------------------------------------------- measures
 def _gray(img):
     return np.asarray(img, dtype=np.float32).mean(axis=2)
 
 
 def _overlap(masks):
-    """Pixels covered by 2 or more photos."""
     return np.sum(np.stack(masks), axis=0) >= 2
 
 
 def artificial_edges(pano, warped, masks, threshold=5):
-    """Overlap pixels (per 10,000) with an extra jump that none of the original photos has."""
     overlap = _overlap(masks)
     totals = []
-    for axis in (0, 1):                                  # vertical and horizontal jumps
+    for axis in (0, 1):
         jump = np.abs(np.diff(_gray(pano), axis=axis))
         best = np.zeros_like(jump)
         for img, mk in zip(warped, masks):
@@ -85,7 +53,6 @@ def artificial_edges(pano, warped, masks, threshold=5):
 
 
 def detail(img):
-    """How much detail each pixel has: |Laplacian| (4 neighbours) of the gray image."""
     g = _gray(img)
     lap = np.zeros_like(g)
     lap[1:-1, 1:-1] = np.abs(4 * g[1:-1, 1:-1] - g[:-2, 1:-1] - g[2:, 1:-1]
@@ -94,9 +61,8 @@ def detail(img):
 
 
 def overlap_sharpness(pano, warped, masks):
-    """Detail in the overlaps divided by the mean detail of the photos there."""
     overlap = _overlap(masks)
-    for mk in masks:                                     # stay away from photo borders
+    for mk in masks:
         overlap &= ~(mk & ~_shrink(mk, 6))
     ref_sum = np.zeros(overlap.shape, np.float64)
     ref_count = np.zeros(overlap.shape, np.float64)
@@ -123,7 +89,6 @@ def psnr(a, b, union):
     return 10 * np.log10(255 ** 2 / err) if err > 0 else float("inf")
 
 
-# ----------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("folder")

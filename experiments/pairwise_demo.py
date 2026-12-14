@@ -1,4 +1,3 @@
-
 import argparse
 import os
 import sys
@@ -12,7 +11,6 @@ from utils import load_image  # noqa: E402
 
 
 def quick_overlay(img_src, img_dst, H):
-
     h, w = img_dst.shape[:2]
     corners = np.float32([[0, 0], [img_src.shape[1], 0],
                           [img_src.shape[1], img_src.shape[0]], [0, img_src.shape[0]]])

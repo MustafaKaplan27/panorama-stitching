@@ -1,21 +1,3 @@
-"""Gain compensation experiment (Mohamed).
-
-What it does:
-  1. Real photos: computes our gains and OpenCV's gains (OpenCV only to compare)
-  2. Measures the brightness difference in the overlaps before and after
-  3. Stress test: makes one photo darker on purpose (like the camera changed
-     its exposure a lot) and checks if the gains fix it
-  4. Saves the panorama without and with gain compensation, one above the other.
-     Tip: use --method naive to SEE the brightness steps. Feather spreads a
-     brightness step over a big area so you can't see it well.
-
-How to run it (from the project folder):
-    python experiments/gain_experiment.py data/set1 --photos 2-6
-    python experiments/gain_experiment.py data/set1 --photos 2-6 --darken 4 --factor 0.6 --method naive
-    python experiments/gain_experiment.py data/set2 --method naive --per-channel
-
-The pictures go to results/gain/ (git ignores results/).
-"""
 import argparse
 import os
 import sys
@@ -30,8 +12,6 @@ from blend_inputs import load_blend_inputs  # noqa: E402
 
 
 def overlap_mismatch(warped, masks):
-    """Mean brightness difference between two photos in their overlap
-    (grey levels 0..255). Big overlaps count more. 0 = same brightness."""
     N_ij, I_ij = overlap_statistics(warped, masks)
     n = len(N_ij)
     diffs = [abs(I_ij[i, j] - I_ij[j, i]) for i in range(n) for j in range(i + 1, n)
@@ -41,7 +21,6 @@ def overlap_mismatch(warped, masks):
 
 
 def opencv_gains(warped, masks):
-    """OpenCV's gain compensation, ONLY to compare with ours."""
     comp = cv2.detail.ExposureCompensator_createDefault(cv2.detail.ExposureCompensator_GAIN)
     comp.feed(corners=[(0, 0)] * len(warped),
               images=[cv2.UMat(im) for im in warped],
@@ -58,7 +37,6 @@ def run(name, warped, masks, union, out_dir, first_photo, method="feather",
     for k, (g1, g2) in enumerate(zip(ours / ours[0], theirs / theirs[0])):
         print(f"  {first_photo + k:2d}     {g1:7.3f}      {g2:7.3f}")
     if per_channel:
-        # One gain for each colour channel, this also fixes colour (white balance) differences
         ours_c = compute_gains(warped, masks, per_channel=True)
         print("per-channel gains (B, G, R), scaled so the first photo = 1.000:")
         for k, g in enumerate(ours_c / ours_c[0]):
@@ -112,7 +90,6 @@ def main():
         run(f"{tag}_darkened{args.darken}", dark, masks, union, out_dir, first, args.method,
             args.per_channel)
 
-        # See how sigma_g (how strong the gains are pulled to 1) changes the result
         print(f"\nsigma_g sweep (gain found for photo {args.darken}; ideal ~{1 / args.factor:.3f}):")
         for sg in [0.05, 0.1, 0.2, 0.5, 1.0]:
             g = compute_gains(dark, masks, sigma_g=sg)

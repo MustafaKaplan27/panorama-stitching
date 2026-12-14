@@ -1,18 +1,3 @@
-"""Compares the blending methods on the same warped photos (Mohamed).
-
-For every method it saves the full panorama. It also saves a picture of the
-feather weights, so you can see how each photo fades out at its border.
-
-How to run it (from the project folder):
-    python experiments/blend_inputs.py data/set1 --photos 2-6     # only once
-    python experiments/blend_compare.py data/set1 --photos 2-6
-    # also save one close up with all methods next to each other:
-    python experiments/blend_compare.py data/set1 --photos 2-6 --zoom 1100,250,500,500
-    # with gain compensation before blending (on | per_channel):
-    python experiments/blend_compare.py data/set2 --gain per_channel
-
-The pictures go to results/blend/ (git ignores results/).
-"""
 import argparse
 import os
 import sys
@@ -29,17 +14,14 @@ METHODS = ["naive", "average", "feather", "multiband"]
 
 
 def crop_to_content(img, union_mask):
-    """Cut away the empty black area around the panorama."""
     ys, xs = np.nonzero(union_mask)
     return img[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
 def weights_picture(masks):
-    """Colour picture of the feather weights. Every photo has one colour and
-    the brightness shows how much this photo is used in the final pixel."""
     w = feather_weights(masks)
-    share = w / np.maximum(w.sum(0), 1e-9)                  # (N, H, W), adds up to 1
-    # Fixed colours that are easy to tell apart (BGR order because OpenCV saves BGR)
+    share = w / np.maximum(w.sum(0), 1e-9)
+
     palette = np.array([[60, 60, 230], [60, 200, 60], [230, 120, 40],
                         [40, 210, 230], [200, 60, 200], [230, 230, 60],
                         [150, 150, 150], [40, 120, 230]], dtype=np.float64)

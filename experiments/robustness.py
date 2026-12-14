@@ -1,4 +1,3 @@
-
 import argparse
 import os
 import sys
@@ -63,7 +62,6 @@ def clean_correspondences(img, H_gt):
 
 
 def contaminate(src, dst, outlier_ratio, noise_sigma, w, h, rng, n=300):
-
     idx = rng.choice(len(src), min(n, len(src)), replace=False)
     s, d = src[idx].copy(), dst[idx].copy()
     d += rng.normal(0, noise_sigma, d.shape)
@@ -90,7 +88,7 @@ def run_sweep(img, values, kind, trials, seed):
         acc = {name: ([], [], []) for name in BACKENDS}
         for H_gt, src, dst in scenes:
             s, d = contaminate(src, dst, ratio, sigma, w, h, rng)
-            seed = int(rng.integers(1 << 31))   # bizim RANSAC'lar için tekrarlanabilirlik
+            seed = int(rng.integers(1 << 31))
             for name, estimate in BACKENDS.items():
                 t0 = time.perf_counter()
                 H = estimate(s, d, seed)

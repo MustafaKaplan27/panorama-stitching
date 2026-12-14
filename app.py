@@ -1,4 +1,3 @@
-
 import os
 import queue
 import sys
@@ -51,7 +50,6 @@ def to_photo(img_bgr, max_w, max_h):
 
 
 class ImageView(ttk.Frame):
-
     def __init__(self, parent, placeholder):
         super().__init__(parent)
         self.label = ttk.Label(self, text=placeholder, anchor="center")
@@ -78,7 +76,7 @@ class App(tk.Tk):
         self.title("Panorama Stitcher - Group 6")
         self.geometry("1200x780")
         self.minsize(900, 600)
-        self.msgs = queue.Queue()      # arka plan iş parçacığından gelen mesajlar
+        self.msgs = queue.Queue()
         self.pano = None
         self.pair_vis = {}
         self.running = False
@@ -86,7 +84,6 @@ class App(tk.Tk):
         self.set_folder(default_folder())
         self.after(100, self._poll)
 
-    # ------------------------------------------------------------ arayüz
     def _build(self):
         side = ttk.Frame(self, padding=10)
         side.pack(side="left", fill="y")
@@ -129,7 +126,6 @@ class App(tk.Tk):
         self.pairs.pack(fill="x")
         self.pairs.bind("<<TreeviewSelect>>", self.show_pair)
 
-        # sağ taraf: sekmeler
         self.tabs = ttk.Notebook(self)
         self.tabs.pack(side="left", fill="both", expand=True, padx=(0, 10), pady=10)
         self.pano_view = ImageView(self.tabs, "The panorama will appear here")
@@ -147,7 +143,6 @@ class App(tk.Tk):
         ttk.Combobox(parent, textvariable=var, values=list(options), state="readonly").pack(fill="x")
         return var
 
-    # ------------------------------------------------------------ olaylar
     def browse(self):
         folder = filedialog.askdirectory(initialdir=self.folder_var.get() or app_dir())
         if folder:
@@ -190,7 +185,6 @@ class App(tk.Tk):
         threading.Thread(target=self._worker, args=(opts,), daemon=True).start()
 
     def _worker(self, o):
-        """Ağır iş burada (arayüz donmasın diye ayrı iş parçacığında)."""
         put = self.msgs.put
         try:
             t0 = time.time()
@@ -222,11 +216,10 @@ class App(tk.Tk):
             t3 = time.time()
             put(("log", f"blending: {t3 - t2:.1f} s, total: {t3 - t0:.1f} s"))
             put(("done", pano))
-        except Exception as e:                      # hata mesajını kullanıcıya göster
+        except Exception as e:
             put(("error", str(e)))
 
     def _poll(self):
-        """Arka plandan gelen mesajları arayüze uygula."""
         try:
             while True:
                 kind, data = self.msgs.get_nowait()
@@ -274,12 +267,11 @@ class App(tk.Tk):
         if path:
             ok, buf = cv2.imencode(os.path.splitext(path)[1] or ".jpg", self.pano)
             if ok:
-                buf.tofile(path)                    # Türkçe karakterli yollarda da çalışır
+                buf.tofile(path)
                 self.status_var.set("Saved: " + path)
 
 
 def selftest(folder, out_path):
-
     images = load_set(folder)
     warped, masks, _ = register(images, warp="cylindrical", backend="ours_lo")
     cv2.imwrite(out_path, blend(warped, masks, method="multiband"))

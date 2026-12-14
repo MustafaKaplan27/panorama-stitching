@@ -1,8 +1,3 @@
-"""registration.py testleri (Zehra).
-
-Proje klasöründen çalıştırın:
-    python -m pytest tests/test_registration.py -v
-"""
 import os
 import sys
 
@@ -18,7 +13,6 @@ from registration import (bilinear_sample, compose_to_reference, compute_canvas,
 
 
 def textured_image(h=80, w=120, seed=0):
-    """Rastgele dokulu test görüntüsü (biraz yumuşatılmış)."""
     rng = np.random.default_rng(seed)
     img = rng.integers(0, 256, (h, w, 3), dtype=np.uint8)
     return cv2.GaussianBlur(img, (5, 5), 1.0)
@@ -32,7 +26,6 @@ def random_homography(rng, scale=0.05, persp=1e-4):
     return H
 
 
-# ------------------------------------------------------------- zincirleme
 def test_reference_gets_identity():
     rng = np.random.default_rng(1)
     pairs = [random_homography(rng) for _ in range(4)]
@@ -42,14 +35,12 @@ def test_reference_gets_identity():
 
 
 def test_chaining_matches_known_absolute_poses():
-    """Her görüntünün referansa gerçek H'sini biliyoruz; ikililerden
-    zincirleyerek aynılarını geri bulmalıyız."""
     rng = np.random.default_rng(2)
     n, ref = 5, 2
-    G = [random_homography(rng) for _ in range(n)]     # img_i -> dünya
-    truth = [np.linalg.inv(G[ref]) @ g for g in G]     # img_i -> ref
+    G = [random_homography(rng) for _ in range(n)]
+    truth = [np.linalg.inv(G[ref]) @ g for g in G]
     truth = [t / t[2, 2] for t in truth]
-    pairs = [np.linalg.inv(G[i + 1]) @ G[i] for i in range(n - 1)]   # i -> i+1
+    pairs = [np.linalg.inv(G[i + 1]) @ G[i] for i in range(n - 1)]
     Hs = compose_to_reference(pairs, ref)
     for h, t in zip(Hs, truth):
         assert np.allclose(h / h[2, 2], t, atol=1e-8)
@@ -60,7 +51,6 @@ def test_bad_reference_index():
         compose_to_reference([np.eye(3)], 5)
 
 
-# ----------------------------------------------------------------- canvas
 def test_canvas_contains_all_corners_with_nonnegative_coords():
     shapes = [(80, 120, 3)] * 3
     Hs = [translation(-100, 10), np.eye(3), translation(90, -30)]
@@ -74,12 +64,11 @@ def test_canvas_contains_all_corners_with_nonnegative_coords():
 
 def test_canvas_rejects_points_behind_camera():
     H = np.eye(3)
-    H[2, 0] = -0.02                     # x > 50'de payda negatif
+    H[2, 0] = -0.02
     with pytest.raises(ValueError):
         compute_canvas([(80, 120, 3)], [H])
 
 
-# ---------------------------------------------------------- interpolasyon
 def test_bilinear_exact_on_integer_positions():
     img = textured_image()
     ys, xs = np.mgrid[0:80, 0:120].astype(float)
@@ -89,7 +78,6 @@ def test_bilinear_exact_on_integer_positions():
 
 
 def test_bilinear_exact_on_linear_ramp():
-    """Doğrusal bir fonksiyonu bilinear interpolasyon hatasız üretir."""
     ys, xs = np.mgrid[0:50, 0:60].astype(np.float32)
     ramp = 2.0 * xs + 3.0 * ys
     qx = np.array([0.5, 10.25, 58.9, 59.0])
@@ -107,7 +95,6 @@ def test_outside_points_are_invalid():
     assert not valid.any()
 
 
-# ---------------------------------------------------------------- warping
 def test_identity_warp_returns_same_image():
     img = textured_image()
     w, m = warp_image(img, np.eye(3), img.shape[:2])
@@ -123,8 +110,6 @@ def test_integer_translation_is_exact():
 
 
 def test_matches_opencv_warpPerspective():
-    """Karşılaştırma (yalnızca testte): bizim bilinear warp ile
-    cv2.warpPerspective(INTER_LINEAR) geçerli bölgede neredeyse aynı olmalı."""
     rng = np.random.default_rng(3)
     img = textured_image(120, 160)
     H = random_homography(rng, scale=0.03, persp=2e-4)
@@ -138,7 +123,6 @@ def test_matches_opencv_warpPerspective():
 
 
 def test_warp_to_canvas_output_contract():
-    """blend.py'nin beklediği: aynı boyut, bool maske, maske dışı siyah."""
     imgs = [textured_image(seed=s) for s in range(3)]
     Hs = [translation(-80, 0), np.eye(3), translation(80, 4)]
     warped, masks = warp_to_canvas(imgs, Hs)
@@ -150,19 +134,17 @@ def test_warp_to_canvas_output_contract():
     assert np.logical_or.reduce(masks).sum() > 0
 
 
-# ------------------------------------------------------ silindirik + odak
 def test_cylindrical_center_column_unchanged_and_mask():
     img = textured_image(81, 121)
     out, mask = cylindrical_warp(img, focal=150.0)
     assert out.shape[0] == 81 and mask.shape == out.shape[:2]
     c_out, c_in = (out.shape[1] - 1) // 2, 60
-    assert np.array_equal(out[:, c_out], img[:, c_in])     # merkez sütun aynen kalır
+    assert np.array_equal(out[:, c_out], img[:, c_in])
     assert (out[~mask] == 0).all()
-    assert out.shape[1] < img.shape[1]                     # silindir daha dar
+    assert out.shape[1] < img.shape[1]
 
 
 def test_estimate_focal_recovers_true_focal():
-    """Saf dönen kamerayı simüle et: K R K^-1 ile eşleşmeler üret, gerçek f'yi bul."""
     f_true, w, h = 700.0, 900, 1200
     K = np.array([[f_true, 0, (w - 1) / 2], [0, f_true, (h - 1) / 2], [0, 0, 1]])
     rng = np.random.default_rng(4)
@@ -176,7 +158,7 @@ def test_estimate_focal_recovers_true_focal():
         pairs.append((src, dst + rng.normal(0, 0.5, dst.shape)))
     f_est, res = estimate_focal(pairs, (h, w))
     assert abs(f_est - f_true) / f_true < 0.05
-    # doğru f'de silindir üzerinde fark saf kayma olmalı
+
     a, b = pairs[0]
     d = to_cylinder_points(b, f_true, (h, w)) - to_cylinder_points(a, f_true, (h, w))
     assert np.std(d, axis=0).max() < 2.0

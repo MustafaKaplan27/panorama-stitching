@@ -1,4 +1,3 @@
-"""Kişi 1'in birim testleri:  python -m pytest tests/  (ya da python tests/test_homography.py)"""
 import os
 import sys
 
@@ -22,7 +21,6 @@ def test_dlt_exact():
 
 
 def test_dlt_minimal_4_points():
-    # 4 nokta = minimal örnek (RANSAC'ın her hipotezi böyle üretilir)
     rng = np.random.default_rng(2)
     src = rng.uniform(0, 800, (4, 2))
     H = dlt_homography(src, apply_homography(H_TRUE, src))
@@ -30,7 +28,6 @@ def test_dlt_minimal_4_points():
 
 
 def test_dlt_batch_matches_single():
-    # Toplu (K,4,2) DLT, tek tek çağırmakla aynı sonucu vermeli
     rng = np.random.default_rng(3)
     src = rng.uniform(0, 800, (5, 4, 2))
     dst = apply_homography(H_TRUE, src.reshape(-1, 2)).reshape(5, 4, 2)
@@ -40,7 +37,6 @@ def test_dlt_batch_matches_single():
 
 
 def test_lo_ransac_high_outliers():
-    # %80 outlier: LO-RANSAC yine de doğru H'yi bulmalı
     rng = np.random.default_rng(4)
     src = rng.uniform(0, 800, (300, 2))
     dst = apply_homography(H_TRUE, src) + rng.normal(0, 1.0, (300, 2))
@@ -54,11 +50,10 @@ def test_lo_ransac_high_outliers():
 
 
 def test_find_homography_ours_lo_backend():
-    # Ekip arayüzü: backend="ours_lo" LO-RANSAC'ı çalıştırmalı
     rng = np.random.default_rng(5)
     src = rng.uniform(0, 800, (200, 2))
     dst = apply_homography(H_TRUE, src) + rng.normal(0, 0.5, (200, 2))
-    dst[:80] = rng.uniform(0, 800, (80, 2))             # %40 outlier
+    dst[:80] = rng.uniform(0, 800, (80, 2))
     H, mask = find_homography(src, dst, backend="ours_lo", seed=0)
     assert mask[80:].mean() > 0.95 and mask[:80].mean() < 0.05
     corners = np.array([[0, 0], [800, 0], [800, 600], [0, 600]], float)
@@ -67,7 +62,6 @@ def test_find_homography_ours_lo_backend():
 
 
 def test_load_matches_csv(tmp_path=None):
-    # Grup 5'in CSV formatı: noktalar doğru okunmalı, scale uygulanmalı
     import tempfile
     from features import load_matches_csv
     text = ("pair_id,img1,img2,x1,y1,x2,y2,distance\n"
@@ -88,7 +82,7 @@ def test_ransac_with_outliers():
     rng = np.random.default_rng(1)
     src = rng.uniform(0, 800, (300, 2))
     dst = apply_homography(H_TRUE, src) + rng.normal(0, 0.5, (300, 2))
-    out = rng.choice(300, 150, replace=False)          # %50 outlier
+    out = rng.choice(300, 150, replace=False)
     dst[out] = rng.uniform(0, 800, (150, 2))
     H, mask, info = ransac_homography(src, dst, seed=0)
     truth = np.ones(300, bool)

@@ -1,17 +1,14 @@
-
 import cv2
 import numpy as np
 
 from features import detect_and_describe, match_features, matched_points
 
 
-# ---------------------------------------------------------------- yardımcılar
 def to_homogeneous(pts):
     return np.concatenate([pts, np.ones(pts.shape[:-1] + (1,))], axis=-1)
 
 
 def apply_homography(H, pts):
-
     p = to_homogeneous(pts) @ np.swapaxes(H, -1, -2)
     w = p[..., 2:3]
     w = np.where(np.abs(w) < 1e-12, 1e-12, w)
@@ -19,10 +16,9 @@ def apply_homography(H, pts):
 
 
 def normalize_points(pts):
-
-    centroid = pts.mean(axis=-2, keepdims=True)                     # (...,1,2)
+    centroid = pts.mean(axis=-2, keepdims=True)
     mean_dist = np.linalg.norm(pts - centroid, axis=-1).mean(axis=-1)
-    s = np.sqrt(2) / np.maximum(mean_dist, 1e-12)                   # (...)
+    s = np.sqrt(2) / np.maximum(mean_dist, 1e-12)
     T = np.zeros(s.shape + (3, 3))
     T[..., 0, 0] = s
     T[..., 1, 1] = s
@@ -37,7 +33,6 @@ def transfer_error(H, src, dst):
 
 
 def symmetric_transfer_error(H, src, dst):
-
     singular = np.abs(np.linalg.det(H)) < 1e-12
     H_safe = np.where(singular[..., None, None], np.eye(3), H)
     Hinv = np.linalg.inv(H_safe)
@@ -46,7 +41,6 @@ def symmetric_transfer_error(H, src, dst):
 
 
 def is_degenerate(pts, tol=1e-6):
-
     deg = np.zeros(pts.shape[:-2], bool)
     for i, j, k in [(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)]:
         a, b, c = pts[..., i, :], pts[..., j, :], pts[..., k, :]
@@ -57,7 +51,6 @@ def is_degenerate(pts, tol=1e-6):
 
 
 def ransac_iterations(w, confidence=0.995, s=4):
-
     if w >= 1:
         return 1
     if w <= 0:
@@ -65,9 +58,7 @@ def ransac_iterations(w, confidence=0.995, s=4):
     return int(np.ceil(np.log(1 - confidence) / np.log(max(1 - w ** s, 1e-12))))
 
 
-# ---------------------------------------------------------------------- DLT
 def dlt_homography(src, dst):
-
     assert src.shape[-2] >= 4 and src.shape == dst.shape
     src_n, T1 = normalize_points(src)
     dst_n, T2 = normalize_points(dst)
@@ -76,23 +67,19 @@ def dlt_homography(src, dst):
     u, v = dst_n[..., 0], dst_n[..., 1]
     zeros, ones = np.zeros_like(x), np.ones_like(x)
     n_rows = 2 * src.shape[-2]
-    # 4 noktada A 8x9 olur; 9. tekil vektörü de alabilmek için sona bir
-    # sıfır satır eklenir (çözümü değiştirmez).
+
     A = np.zeros(src.shape[:-2] + (max(n_rows, 9), 9))
     A[..., 0:n_rows:2, :] = np.stack([-x, -y, -ones, zeros, zeros, zeros, u * x, u * y, u], axis=-1)
     A[..., 1:n_rows:2, :] = np.stack([zeros, zeros, zeros, -x, -y, -ones, v * x, v * y, v], axis=-1)
 
-    # full_matrices=False: çok noktada dev U matrisini (2N x 2N) hesaplamaz
     _, _, Vt = np.linalg.svd(A, full_matrices=False)
     Hn = Vt[..., -1, :].reshape(src.shape[:-2] + (3, 3))
-    H = np.linalg.inv(T2) @ Hn @ T1          # normalizasyonu geri al
+    H = np.linalg.inv(T2) @ Hn @ T1
 
-    # H[2,2] = 1 olacak şekilde ölçekle (sıfıra çok yakınsa dokunma)
     h33 = H[..., 2:3, 2:3]
     return np.where(np.abs(h33) > 1e-12, H / np.where(h33 == 0, 1, h33), H)
 
 
-# ------------------------------------------------------------------- RANSAC
 def score_models(err, thresh):
     mask = err < thresh
     count = mask.sum(axis=-1)
@@ -107,7 +94,6 @@ def is_better(count, mean_err, best_count, best_err):
 
 def local_optimization(src, dst, mask, thresh, rng, inner_iters=10,
                        ls_steps=4, thresh_mult=3.0, max_sample=12):
-
     inl = np.flatnonzero(mask)
     if len(inl) < 8:
         return None, None, 0, np.inf
@@ -129,7 +115,6 @@ def local_optimization(src, dst, mask, thresh, rng, inner_iters=10,
 
 def ransac_homography(src, dst, thresh=4.0, confidence=0.995,
                       max_iters=5000, seed=None, local_opt=False, batch_size=200):
-
     n = len(src)
     if n < 4:
         return None, np.zeros(n, bool), {"iters": 0}
@@ -141,13 +126,13 @@ def ransac_homography(src, dst, thresh=4.0, confidence=0.995,
         k = min(batch_size, min(needed, max_iters) - it)
         it += k
         idx = rng.integers(0, n, size=(k, 4))
-        S, D = src[idx], dst[idx]                                   # (k,4,2)
+        S, D = src[idx], dst[idx]
         ok = ~(is_degenerate(S) | is_degenerate(D))
         if not ok.any():
             continue
-        Hs = dlt_homography(S[ok], D[ok])                           # (k',3,3)
+        Hs = dlt_homography(S[ok], D[ok])
         masks, counts, mean_errs = score_models(
-            symmetric_transfer_error(Hs, src, dst), thresh)         # (k',n)
+            symmetric_transfer_error(Hs, src, dst), thresh)
         j = np.lexsort((mean_errs, -counts))[0]
         if not is_better(counts[j], mean_errs[j], best_count, best_err):
             continue
@@ -174,12 +159,7 @@ def ransac_homography(src, dst, thresh=4.0, confidence=0.995,
                      "lo_runs": lo_runs}
 
 
-# -------------------------------------------- tek giriş noktası (ekip arayüzü)
 def find_homography(src, dst, backend="ours", thresh=4.0, seed=None):
-    """Nokta eşleşmelerinden H.
-
-    backend: "ours" | "ours_lo" (LO-RANSAC) | "cv2_ransac" | "magsac".
-    """
     if backend in ("ours", "ours_lo"):
         H, mask, _ = ransac_homography(src, dst, thresh=thresh, seed=seed,
                                        local_opt=(backend == "ours_lo"))
@@ -193,7 +173,6 @@ def find_homography(src, dst, backend="ours", thresh=4.0, seed=None):
 
 def estimate_homography(img_src, img_dst, backend="ours", method="sift",
                         ratio=0.75, thresh=4.0, min_inliers=15):
-
     k1, d1 = detect_and_describe(img_src, method)
     k2, d2 = detect_and_describe(img_dst, method)
     matches = match_features(d1, d2, method, ratio)

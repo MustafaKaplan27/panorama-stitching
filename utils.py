@@ -1,10 +1,9 @@
-"""Ortak yardımcılar (herkes kullanır)."""
 import glob
 import os
 
 import cv2
 
-MAX_SIDE = 1200  # SIFT hızı için görüntüleri küçült
+MAX_SIDE = 1200
 
 
 def load_image(path, max_side=MAX_SIDE):
@@ -18,7 +17,6 @@ def load_image(path, max_side=MAX_SIDE):
 
 
 def load_set(folder, max_side=MAX_SIDE):
-    """data/setX/ içindeki görüntüleri isim sırasıyla (soldan sağa) yükler."""
     exts = ("*.jpg", "*.jpeg", "*.png", "*.JPG", "*.JPEG", "*.PNG")
     paths = sorted({p for e in exts for p in glob.glob(os.path.join(folder, e))})
     if not paths:

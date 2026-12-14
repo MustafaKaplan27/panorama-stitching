@@ -1,7 +1,3 @@
-"""Uçtan uca panorama.
-
-    python main.py data/set1 --blend multiband --backend ours_lo --warp cylindrical
-"""
 import argparse
 import os
 import time
@@ -28,10 +24,10 @@ def main():
 
     images = load_set(args.folder)
     t0 = time.time()
-    warped, masks, info = register(images, warp=args.warp, backend=args.backend,   # Kişi 1 + 2
+    warped, masks, info = register(images, warp=args.warp, backend=args.backend,
                                    ref_index=args.ref, focal=args.focal, interp=args.interp)
     t1 = time.time()
-    pano = blend(warped, masks, method=args.blend, gain=args.gain)                 # Kişi 3
+    pano = blend(warped, masks, method=args.blend, gain=args.gain)
     t2 = time.time()
 
     print(f"{len(images)} görüntü, referans = {info['ref']}, canvas = {info['canvas']}"
